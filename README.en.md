@@ -21,7 +21,9 @@ cd UniGPU-Hub
 node launch.mjs --demo
 ```
 
-Go to [the local console](http://127.0.0.1:8787/). Choose the system administrator and the sample tenant. Visit **算力拓扑** for GPU telemetry, **模型仓库** for model imports and **试验场** for side-by-side testing. The demo simulates downloads and deployments.
+Go to [the local console](http://127.0.0.1:8787/). Select **系统管理员** to fill in the demo credentials, click **登录**, then select **人工智能研究院**. Visit **算力拓扑** for GPU telemetry, **模型仓库** for model imports and **试验场** for side-by-side testing. The demo simulates downloads and deployments.
+
+Open **操作向导** in the lower right for a guided walkthrough. To try node enrollment, go to **算力节点 → 纳管节点**. The right-hand drawer accepts sample hardware details in demo mode. In live mode, generate the enrollment command and run it on the worker to report its hardware. The sidebar keeps its scroll position as you switch pages or refresh the workspace.
 
 Stop the demo with Ctrl+C before starting the live control plane on the same port.
 
@@ -43,6 +45,8 @@ The launcher may download a verified Node.js runtime when no suitable local vers
 - **Inference and development.** Select a vLLM, SGLang or vLLM-Ascend runtime. Configure full devices, MIG partitions or HAMi-core sharing. Create JupyterLab workspaces and single-container applications. Single-host prefill/decode separation requires a compatible SGLang and Mooncake environment.
 - **Evaluation.** Compare chat, image generation, video generation, embedding and reranking in the playground. Run concurrency sweeps for chat services and export latency and throughput results.
 - **Gateway and accounting.** Route chat traffic to local models and cloud providers with direct, round-robin, weighted or adaptive policies. Set rate limits, concurrency limits and monthly quotas. Export tenant usage and cost estimates to CSV.
+- **[Agent development](docs/智能体开发与工具接入.md).** Connect a chat model to knowledge bases, skills, approved MCP tools and read-only SQLite queries. Test the draft and inspect tool results before publishing.
+- **[Application center](docs/应用发布与调用.md).** Publish to the app gallery, a web page, an API, an embedded view or MCP. Configure the audience, issue channel-specific keys and review usage.
 - **Administration.** Manage tenants, departments and roles. Integrate an external SSO broker. Search Markdown or text documents with keyword retrieval.
 
 In **算力拓扑**, select a cluster to focus its servers, click the idle legend to highlight free accelerators, or click a slot to inspect its workload and metrics. The 3D scene groups machines logically. Use **层级拓扑** for the original hierarchy.
