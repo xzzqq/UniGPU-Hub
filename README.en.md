@@ -7,9 +7,11 @@ UniGPU-Hub is a self-hosted control plane for teams running a mix of GPU worksta
 
 ![Compute overview in the bundled Chinese-language demo](docs/images/home.png)
 
-> **v0.9.0 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The control plane runs as a single Node.js process with SQLite. High availability, hard tenant isolation and financial settlement are outside this version's scope.
+> **v0.10.2 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The control plane runs as a single Node.js process with SQLite. High availability, hard tenant isolation and financial settlement are outside this version's scope.
 
 ## Quick start
+
+For a dedicated Alibaba Cloud Ubuntu instance with four NVIDIA L20 GPUs, see the [single-host installation and acceptance guide (Chinese)](docs/阿里云L20单机部署与验收.md). The guide covers CUDA and image checks, Qwen4-35B-A3B, route-scoped API keys and metering. Hardware validation is pending.
 
 Use Node.js 24 or later with `node:sqlite`. No dependency installation, GPU or Docker daemon is needed for the demo.
 
@@ -78,7 +80,7 @@ node build-demo.mjs
 
 The second command builds a standalone HTML demo. Runtime data, database snapshots and generated demos stay outside Git.
 
-[Installation](UniGPU-Hub-0.9.0-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
+[Installation](UniGPU-Hub-0.10.2-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
 
 See [Contributing](CONTRIBUTING.md), [Code of conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md) and [Changelog](CHANGELOG.md).
 
