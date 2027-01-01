@@ -1,0 +1,29 @@
+[Unit]
+Description=UniGPU-Hub control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=unigpu
+Group=unigpu
+WorkingDirectory=/opt/unigpu-hub
+EnvironmentFile=/etc/unigpu-hub/control.env
+ExecStartPre=/usr/bin/test -s /var/lib/unigpu-hub/live.sqlite
+ExecStart=/usr/bin/node /opt/unigpu-hub/launch.mjs --no-open
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=210s
+KillSignal=SIGTERM
+UMask=0077
+StateDirectory=unigpu-hub
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/unigpu-hub
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
