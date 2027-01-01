@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>首次配置 · UniGPU-Hub</title>
+<link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/initialize.css">
+<script src="/initialize.js" defer></script>
+</head>
+<body>
+<main>
+ <aside>
+  <div class="brand"><img src="/logo.svg" width="36" height="36" alt="">UniGPU-Hub</div>
+  <div class="intro"><small>CONTROL PLANE</small>
+   <h1>配置算力管理端</h1>
+   <p>为三个管理角色分别设置密码。完成后用admin登录，进入算力概览。</p>
+  </div>
+  <dl>
+   <dt>admin</dt><dd>管理算力、租户和模型服务</dd>
+   <dt>security</dt><dd>管理用户、权限和单点登录</dd>
+   <dt>audit</dt><dd>查看平台操作记录</dd>
+  </dl>
+  <footer>UniGPU-Hub　/　v0.9.0</footer>
+ </aside>
+ <form id="init">
+  <header><h2>首次配置</h2><span>真实环境</span></header>
+  <p>配置保存在本机数据库。请妥善保管密码，重启后仍使用这组账号。</p>
+  <label id="access">初始化码<input name="key" required autocomplete="off" placeholder="启动窗口中 #setup= 后的字符"></label>
+  <label>首个租户名称<input name="tenant" required maxlength="60" value="默认租户"></label>
+  <section><h3>管理员密码</h3><label class="option"><input id="show" type="checkbox">显示密码</label></section>
+  <div id="accounts">
+   <label><span>admin</span><input name="admin" type="password" autocomplete="new-password" required minlength="12" maxlength="128" placeholder="系统管理员密码"></label>
+   <label><span>security</span><input name="security" type="password" autocomplete="new-password" required minlength="12" maxlength="128" placeholder="安全管理员密码"></label>
+   <label><span>audit</span><input name="audit" type="password" autocomplete="new-password" required minlength="12" maxlength="128" placeholder="审计管理员密码"></label>
+  </div>
+  <p>每个密码至少12位，三个密码不得重复。</p>
+  <label class="option station"><input name="local" type="checkbox" checked>将本机作为工作站纳入首个租户</label>
+  <p>采集本机CPU、内存和可识别的NVIDIA设备。仅作管理端使用时请取消勾选。</p>
+  <div role="alert" id="error"></div>
+  <button type="submit">完成配置，前往登录　→</button>
+ </form>
+</main>
+</body></html>

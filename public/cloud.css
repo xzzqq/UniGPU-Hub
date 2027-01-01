@@ -1,0 +1,18 @@
+.cloudTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
+.cloudTile,.cloudVendor,.cloudPrice,.basePreview{display:flex;align-items:center;gap:12px}
+button.cloudTile{color:var(--ink);text-align:left;padding:22px 18px;min-height:100px;transition:border-color .16s,box-shadow .16s}
+button.cloudTile:hover{border-color:#27ac9c;box-shadow:0 5px 18px #07887a12}
+.cloudTile>span{flex:1}.cloudTile strong{font-weight:620;font-size:15px;display:block}
+.cloudTile small,.cloudPrice small,.basePreview small,.cloudForm .modalbody>small{display:block;color:var(--sub);font-size:12px;margin-top:4px}
+.cloudTile>svg{color:var(--blue)}.cloudMark{width:44px;height:44px;display:grid;place-items:center;border-radius:13px;flex-shrink:0;background:#e4f6ef;color:#007c6c}
+.cloudMark.bailian{background:#fff1e5;color:#e47017}.cloudMark.ark{background:#eaf3ff;color:#306cea}.cloudMark.deepseek{background:#ededff;color:#5354d1}
+.cloudVendor .cloudMark{width:32px;height:32px;border-radius:9px}.cloudVendor svg{width:20px}
+.cloudList .filters{padding-top:0}.cloudList td{height:74px}.cloudList td:last-child{white-space:nowrap}.cloudList .sub{max-width:220px;white-space:normal;overflow-wrap:anywhere}.cloudList .scroll{padding-bottom:4px}
+.cloudForm #spaceField label{display:grid;gap:7px}.cloudForm .modalbody input:disabled{background:var(--bg);color:var(--sub);opacity:1}
+.cloudForm .basePreview{padding:12px;background:var(--bg);border-radius:8px;margin-top:10px;font-size:12px}.basePreview small{margin:0;white-space:nowrap}
+.cloudURL,.basePreview code{word-break:break-all;white-space:normal}
+.cloudPrice{border-top:1px solid var(--line);padding-top:15px}.cloudPrice small{margin:0}
+.cloudBtns{flex-wrap:wrap;justify-content:flex-start;margin-top:16px}
+.egressNotice{padding:10px 14px;font-size:12px;background:#fff6e8;color:#874309;border-radius:9px;margin-bottom:12px}
+@media(max-width:1180px){.cloudTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:570px){button.cloudTile{padding:12px;gap:7px;min-height:82px}.cloudTile strong{font-size:13px}.cloudMark{width:30px;height:30px;border-radius:8px}.cloudTile>svg{display:none}.cloudTile small{font-size:11px}.cloudPrice,.basePreview{flex-wrap:wrap;gap:5px}.cloudTiles{gap:9px}}

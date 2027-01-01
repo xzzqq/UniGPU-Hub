@@ -1,0 +1,243 @@
+'use strict';
+paths.bench='M3 20V4m0 16h18M7 14l4-5 4 3 6-8M16 4h5v5';
+paths.globe='M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20';
+function loginScreen(info){
+ const auth=info.demo?`<label>体验身份<select name="account">${options(info.accounts.map(a=>[a.account,a.name+' · '+a.account]))}</select></label>`:`<label>登录账号<input name="account" placeholder="请输入账号" autocomplete="username" required></label><label>登录密码<input type="password" name="pw" autocomplete="current-password" placeholder="请输入密码" required></label>`;
+ const links=(info.providers||[]).map(x=>info.demo?btn(esc(x.name),'mockSSO','shield'):`<a class="btn" href="${esc(x.path)}">${icon('shield',16)}${esc(x.name)}</a>`).join('');
+ const plane=Array.from({length:15},(_,i)=>`<path d="M-80 ${110+i*14}h${200+(i%3)*30}l93 53v80l100 57" transform="translate(${i*9},${-i*4})"/>`).join('');
+ return `<div class="entry"><div class="intro"><div class="brand"><img src="/logo.svg" alt="">UniGPU-Hub</div>
+ <div class="pitch"><small>AI INFRASTRUCTURE</small><h1>统一算力与模型服务平台</h1><p>异构算力管理　 ·　模型推理　 ·　AI网关</p></div>
+ <div class="siliconStage"><svg viewBox="0 0 700 390" fill="none" stroke="#46e7cf" stroke-opacity=".24">${plane}<g transform="rotate(180 350 195)">${plane}</g></svg>${silicon()}</div><span>UniGPU-Hub　 /　 v0.9.0</span></div>
+ <div class="sign"><form id="login"><div class="brand"><img src="/logo.svg" alt="">UniGPU-Hub</div>
+ <h1>登录控制台</h1><p>${info.demo?'当前为演示环境，资源与推理结果均为模拟数据。':'使用组织分配的账号访问工作空间。'}</p>
+ ${auth}<p class="error" role="alert"></p><button class="btn primary" type="submit">${info.demo?'进入演示环境':'登录'} ${icon('arrow')}</button>
+ ${links||info.sso?'<div class="identityLinks">'+links+(info.sso?btn('企业单点登录','sso','shield'):'')+'</div>':''}
+ ${info.demo?'<small>选择安全管理员可配置单点登录，系统管理员可管理模型和算力。</small>':''}</form></div></div>`;
+}
+const providers={LDAP:['目录服务','uid'],OIDC:['企业身份中心','preferred_username'],CAS:['统一认证','user'],OAuth2:['授权登录','login'],SAML2:['企业联合身份','NameID']};
+function providerPanel(){
+ if(S.me.role!=='security')return '';
+ return panel('单点登录',`<p class="explain">${S.demo?'演示环境仅保存配置。':'通过受信身份代理接入。'}协议认证由企业代理完成，平台按绑定的认证源和账号匹配用户。</p>`+
+ table(['协议','登录入口','代理路径','账号属性','状态','操作'],Object.keys(providers).map(k=>{
+  const v=S.providers.find(p=>p.protocol===k);
+  return [k,esc(v?.name||providers[k][0]),esc(v?.path||'—'),esc(v?.claim||'—'),v?.enabled?tag(S.demo?'模拟启用':'已启用','blue'):tag('未启用'),link('配置','providerForm',k)];
+ })));
+}
+function providerForm(protocol){
+ const v=S.providers.find(p=>p.protocol===protocol)||{};
+ pop(protocol+' · 身份代理接入',input('登录按钮名称','name',v.name||providers[protocol][0])+input('认证入口路径','path',v.path||'/identity/'+protocol.toLowerCase())+
+ pair(input('代理账号属性','claim',v.claim||providers[protocol][1]),pick('启用状态','enabled',[['0','关闭'],['1','启用']],v.enabled?'1':'0'))+
+ note('企业身份代理认证成功后，需将认证结果转发至 /api/federated/'+protocol+'。请在“组织与用户”中绑定相同的认证源。凭据和证书保留在代理端。'),
+ b=>change('provider',{...b,protocol,enabled:b.enabled==='1'}),'保存配置');
+}
+function thinkControls(){
+ return `<div class="assistOpts">${icon('smart',16)}思考模式<select id="thinking" aria-label="思考模式">${options([['auto','模型默认'],['on','开启'],['off','关闭']],studio.thinking)}</select>
+ <label>${icon('globe',16)}联网查询<input type="checkbox" id="webLookup" ${studio.web?'checked':''} ${!S.search?'disabled':''}></label>
+ <small>${S.demo?'模拟设置，不访问网络':!S.search?'未配置搜索服务':'开启联网后，当前问题将发送给搜索服务'} · 思考开关需模型模板支持</small></div>`;
+}
+function sourceList(r){
+ if(r.sample)return (r.simWeb||r.simThink!=null)?`<small>演示设置　${r.simThink==null?'模型默认':r.simThink?'思考开启':'思考关闭'}　${r.simWeb?'联网模拟，未执行检索':''}</small>`:'';
+ return r.sources?.length?'<div class="sourceSet">'+r.sources.map((x,i)=>`<a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">[${i+1}] ${esc(x.title)}</a>`).join('')+'</div>':'';
+}
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='thinking')studio.thinking=t.value;
+ if(t.id==='webLookup')studio.web=t.checked;
+ if(t.id==='report'){selectedBench=t.value;renderContent()}
+});
+function deploymentDetails(j){
+ if(j.kind!=='model')return [];
+ return [...(j.repositoryId?[['模型版本',esc(j.modelRevision)+' · '+(j.modelSource==='local'?'本地上传':'ModelScope')]]:[]),['推理引擎',esc(j.engineName||'系统预设')],...(j.imageId?[['镜像ID','<span class="engineHash">'+esc(j.imageId)+'</span>']]:[]),...(j.plan?parallelDetails(j):[]),['部署架构',j.plan?(j.ranks.length>1?'跨机分布式':'单机模板'):j.pd?'PD分离 · SGLang / Mooncake':'标准部署'],...(j.pd?[['Prefill设备',j.slots.slice(0,j.pd.prefill).join(', ')],['Decode设备',j.slots.slice(j.pd.prefill).join(', ')]]:[]),
+ ...Object.entries(j.params||{}).map(([k,v])=>['--'+esc(k),esc(v)])];
+}
+const engineKeys={normal:['max-model-len','max-num-seqs','gpu-memory-utilization','dtype','seed'],pd:['context-length','max-running-requests','mem-fraction-static','dtype']};
+function addParam(){
+ const sg=$('[name=arch]').value==='pd'||row(S.engines,$('[name=engineId]').value).family==='sglang',keys=engineKeys[sg?'pd':'normal'];
+ const area=$('#paramRows');
+ if(area.children.length>=keys.length)return toast('已达到当前引擎可选参数数量');
+ const used=[...area.querySelectorAll('select')].map(x=>x.value);
+ area.insertAdjacentHTML('beforeend',`<div class="paramRow"><select aria-label="参数名">${options(keys.map(k=>[k,k]),keys.find(k=>!used.includes(k)))}</select><input placeholder="Value" aria-label="参数值" required maxlength="64">${ib('close','removeParam','移除参数')}</div>`);
+ area.lastElementChild.querySelector('button').onclick=e=>{e.stopPropagation();e.currentTarget.parentNode.remove()};
+}
+function modelForm(preferred='',asset=''){
+ const chosenRepo=row(S.repositories,asset);
+ const initial=row(S.engines,preferred),target=row(S.nodes,initial.node).cluster;
+ const clusters=scoped(S.clusters).filter(c=>c.type==='MaaS'&&(!asset||c.tenant===chosenRepo.tenant));
+ if(!clusters.length)return pop('部署模型',note('请先创建MaaS集群。')+btn('前往集群','go','cluster','primary','clusters'));
+ const f=pop('部署模型服务',
+ '<div class="recipeLink">'+link('选择推理模板','chooseRecipe')+link('粘贴配置','templateImport')+'</div>'+
+ pair(input('服务名称','name','','text','placeholder="例如 qwen3-chat"'),pick('模型类型','task',Object.entries(kinds).map(([k,v])=>[k,v.name])))+
+ pair(pick('MaaS集群','cluster',clusters.map(c=>[c.id,c.name+' · '+row(S.tenants,c.tenant).name])),pick('部署架构','arch',[['normal','标准部署'],['distributed','跨机分布式 · RoCE / TCP'],['pd','PD分离 · SGLang']]))+
+ '<div class="engineSelector"><label>模型来源与版本<select name="repositoryId"></select></label>'+link('管理模型仓库','repoManage')+'</div>'+
+ '<div id="manualModel">'+input('远程模型ID（由推理引擎下载）','model',kinds.chat.model)+'</div>'+
+ '<div class="engineSelector"><label>推理引擎与版本<select name="engineId" required></select></label>'+link('管理引擎','engineManage')+'</div><small id="runtime"></small><div class="modeSelect"><label><input type="radio" name="mode" value="full" checked>整卡独占</label><label><input type="radio" name="mode" value="vgpu">vGPU切分</label></div>'+
+ '<div id="place" class="pair"></div><div id="fine"></div><div id="capacity"></div>'+
+ pair(integer('CPU（核）','cpu',8,1),integer('内存（GB）','ram',32,1))+
+ '<div id="tuning"><div class="limitTitle"><h3>启动参数</h3>'+btn('添加K-V参数','addParam','plus','link')+'</div><div id="paramRows"></div><small id="kvHelp"></small></div><div id="rates"></div>',
+ b=>{
+  priceCents(b);
+  const params=[...f.querySelectorAll('.paramRow')].map(el=>({key:el.querySelector('select').value,value:el.querySelector('input').value}));
+  return change('deploy',{...b,kind:'model',pd:b.arch==='pd',params,accelerator:b.accelerator==='auto'?'':b.accelerator}).then(()=>{if(['engines','repository'].includes(page))go('model')});
+ },'确认部署');
+ modal.classList.add('deployment','newDeploy');
+ const field=k=>f.elements.namedItem(k);
+ if(target)field('cluster').value=target;
+ if(asset)field('task').value=chosenRepo.task;
+ let sourceKey='',manuallyChosen=false;
+ const source=field('repositoryId');
+ let previousType='';
+ const draw=()=>{
+  const task=field('task').value;
+  field('arch').disabled=task!=='chat';
+  if(task!=='chat')field('arch').value='normal';
+  const pd=field('arch').value==='pd',omni=['image','video'].includes(task);
+  const cluster=field('cluster').value;
+  const tenant=row(clusters,cluster).tenant;
+  if(sourceKey!==tenant+'|'+task){
+   const ready=S.repositories.filter(r=>r.tenant===tenant&&r.task===task&&r.status==='ready');
+   const selected=ready.some(r=>r.id===asset)?asset:manuallyChosen?'':ready[0]?.id||'';
+   source.innerHTML=options([...ready.map(r=>[r.id,r.model+'  ·  '+r.revision+'  ·  '+repoSize(r.bytes)]),['','手动填写远程模型ID']],selected);
+   sourceKey=tenant+'|'+task;
+  }
+  const fromStore=!!source.value;
+  $('#manualModel').hidden=fromStore;
+  field('model').disabled=fromStore;
+  const pool=S.nodes.filter(n=>n.cluster===cluster&&n.kind!=='Kubernetes'&&(!fromStore||n.sim||n.repositorySupport));
+  const eligible=S.engines.filter(e=>availableEngine(e)&&pool.some(n=>n.id===e.node&&canRunEngine(n,e.family))&&S.engineCatalog[e.family].tasks.includes(task)&&(!pd||e.supportsPd));
+  const fallback=omni?'vLLM-Omni':pd?'SGLang · PD分离':'vLLM';
+  const canDefault=!pool.length||pool.some(n=>!isAscendNode(n));
+  const choices=eligible.map(e=>[e.id,engineChoice(e)+' · '+row(S.nodes,e.node).name]);
+  if(canDefault&&(S.demo||!pd||S.pdImage||!choices.length))choices.unshift(['default',fallback+' · 系统预设']);
+  const selector=field('engineId');
+  const chosen=preferred||selector.value;
+  preferred='';
+  selector.innerHTML=options(choices.length?choices:[['','当前任务暂无兼容引擎']],chosen);
+  const engine=eligible.find(e=>e.id===selector.value);
+  const sg=pd||engine?.family==='sglang',asc=engine?.family==='ascend';
+  if(previousType!==selector.value)$('#paramRows').innerHTML='';
+  previousType=selector.value;
+  const vRadio=f.querySelector('[value=vgpu]');
+  vRadio.disabled=pd||asc;
+  if(pd||asc)field('mode').value='full';
+  const v=field('mode').value==='vgpu';
+  const image=engine?.image||(pd?S.pdImage:omni?S.omniImage:S.modelImage);
+  $('#runtime').textContent=!selector.value?'请先在工作节点上准备匹配的推理引擎。':'镜像　'+(image||(S.demo?fallback+'（模拟）':'请配置'+(pd?'UNIGPU_PD_IMAGE':'UNIGPU_OMNI_IMAGE')))+(asc?' · 仅支持昇腾整卡':'');
+  $('#tuning').hidden=omni;
+  $('#kvHelp').textContent=sg?'示例　context-length = 8192，mem-fraction-static = 0.85'+(pd?'，参数同时应用于P和D。':''):'示例　max-model-len = 8192，gpu-memory-utilization = 0.85';
+  const nodes=pool.filter(n=>n.online&&!n.drain&&(engine?n.id===engine.node:!isAscendNode(n)&&(n.sim||n.runtime&&n.nvidia&&(!pd||n.pd))));
+  const models=[...new Set(nodes.map(n=>n.model))],prev=field('accelerator')?.value;
+  $('#place').innerHTML=pick('加速卡型号','accelerator',[['auto','自动选择'],...models.map(k=>[k,k])],prev)+'<div id="spec"></div>';
+  const spec=()=>{
+   const pool=nodes.filter(n=>field('accelerator').value==='auto'||n.model===field('accelerator').value);
+   const cards=pool.flatMap(n=>Array.from({length:n.count},(_,i)=>({n,i,c:n.cards?.[i],peers:reservedAt(n,i)})));
+   const full=cards.filter(x=>!x.c?.mig&&!x.peers.length);
+   const free=Math.max(0,...pool.map(n=>full.filter(x=>x.n===n).length));
+   const parts=cards.flatMap(({c,peers})=>c?.mig&&!peers.some(x=>x.mode!=='vgpu')?c.partitions.filter(p=>!peers.some(x=>x.partition?.uuid===p.uuid)):[]);
+   const profiles=S.demo?[['2','1/2卡 · 50%'],['4','1/4卡 · 25%'],['8','1/8卡 · 12.5%']]:[...new Set(parts.map(p=>p.profile))].map(k=>[k,k+' · '+parts.filter(p=>p.profile===k).length+'个可用']);
+   if(admin()&&!S.demo)for(const plan of new Set(cards.filter(x=>x.c?.plan&&!x.peers.length).map(x=>x.c.plan)))profiles.push(['create:'+plan,'新建分区 · '+plan]);
+   profiles.unshift(['custom','自定义算力与显存']);
+   $('#spec').innerHTML=v?pick('切分规格','profile',profiles):pd?'<div class="pdChip">Prefill → KV传输 → Decode</div>':integer('整卡数量（张）','gpu',1,1,128);
+   const preview=()=>{
+    let ok=true,msg='';
+    if(pd){
+     const p=+field('prefill').value,d=+field('decode').value;
+     ok=p+d<=free;msg='同一节点需要'+(p+d)+'张独占卡，最多可分配'+free+'张。P、D独立进程，共用一个推理入口。';
+    }else if(!v){ok=free>=+field('gpu').value;msg='整卡空闲 '+full.length+'张，单台节点最多可分配'+free+'张。'}
+    else{
+     const k=field('profile').value;
+     if(k==='custom'){
+      const a=+field('core').value,b=+field('memory').value;
+      const fit=cards.filter(({n,c,peers})=>(n.sim||n.hami)&&!c?.mig&&peers.every(j=>j.slice)&&sum(peers,j=>j.slice.core)+a<=100&&sum(peers,j=>j.slice.memory)+b<=(c?.total||n.vram*1024));
+      ok=fit.length>0;msg=ok?`${fit.length}张卡满足条件 · 算力 ${a}% · 显存 ${b}MiB。最低1MiB，须满足模型实际显存需求。`:'无匹配卡，请检查剩余算力、显存及HAMi-core配置。';
+     }else if(S.demo){
+      const fit=cards.filter(x=>x.n.vram&&x.peers.length<+k&&x.peers.every(j=>j.mode==='vgpu'&&j.profile===k));
+      ok=fit.length>0;msg=ok?'分区显存 '+[...new Set(fit.map(x=>x.n.vram/+k))].join('/')+'GB，可分配'+sum(fit,x=>+k-x.peers.length)+'个分区。':'暂无可用分区';
+     }else msg=k.startsWith('create:')?'将在MIG空卡上按预设创建分区，本次占用一个。':'占用一个已有MIG硬件分区。';
+    }
+    $('#capacity').innerHTML=`<div class="capacity ${ok?'':'unavailable'}">${S.demo?'模拟分配 · ':''}${esc(msg)}</div>`;
+    f.querySelector('[type="submit"]').disabled=!ok||!selector.value||(!S.demo&&!image);
+   };
+   const fine=()=>{
+    $('#fine').innerHTML=pd?pair(integer('Prefill整卡数','prefill',1,1,64),integer('Decode整卡数','decode',1,1,64)):v&&field('profile').value==='custom'?pair(integer('算力上限（%）','core',25,1,100),integer('显存（MiB）','memory',20480,1,1048576)):'';
+    for(const x of f.querySelectorAll('#fine input,[name=gpu]'))x.oninput=preview;
+    preview();
+   };
+   if(v)field('profile').onchange=fine;fine();
+  };
+  field('accelerator').onchange=spec;spec();
+ };
+ const reset=()=>{const k=field('task').value;field('model').value=kinds[k].model;$('#rates').innerHTML=pricing(k);$('#paramRows').innerHTML='';draw()};
+ source.onchange=()=>{manuallyChosen=!source.value;asset=source.value;draw()};
+ field('task').onchange=reset;field('cluster').onchange=draw;field('engineId').onchange=draw;
+ field('arch').onchange=()=>{
+  if(field('arch').value==='distributed')return distributedForm(f,source.value);
+  $('#paramRows').innerHTML='';draw()
+ };
+ f.querySelectorAll('[name=mode]').forEach(r=>r.onchange=draw);reset();
+}
+let mapType='fleet',mapMetric='util',selectedBench='';
+function topologyPage(){
+ const view=`<div class="seg mapSwitch">${btn('集群视图','mapType','home',mapType==='fleet'?'chosen':'','fleet')}${btn('层级拓扑','mapType','topology',mapType==='tree'?'chosen':'','tree')}</div>`;
+ if(mapType==='tree')return view+treePage();
+ const all=scoped(S.nodes),clusters=scoped(S.clusters).slice();
+ if(all.some(n=>!n.cluster))clusters.push({id:'none',name:'未分配节点'});
+ const list=clusters.filter(c=>!topCluster||c.id===topCluster).map(c=>({c,nodes:all.filter(n=>(n.cluster||'none')===c.id&&(!nodeCondition||nodeState(n)===nodeCondition)&&match(c.name,n.name,n.model,n.host,...S.jobs.filter(j=>j.node===n.id).map(j=>j.name)))})).filter(x=>x.nodes.length);
+ const shown=list.flatMap(x=>x.nodes),jobs=scoped(S.jobs).filter(j=>shown.some(n=>n.id===j.node)&&active(j));
+ const filters=`<div class="filters fleetTools">${tools('搜索集群、节点、模型或实例')}<select id="topCluster" aria-label="集群">${options([['','全部集群'],...pairs(clusters)],topCluster)}</select><select id="nodeCondition" aria-label="状态">${options([['','全部状态'],['online','在线'],['offline','离线'],['paused','暂停调度'],['wait','待接入']],nodeCondition)}</select>${link('重置','topReset')}${view}</div>`;
+ const scale=v=>v==null?'#536576':v>=90?'#fc836b':v>=75?'#ecb75e':v>=50?'#2ed6ae':v>=25?'#399fc6':'#4c71be';
+ const card=n=>{
+   const cards=devices(n),running=jobs.filter(j=>rankOn(j,n));
+   return `<article class="worker"><button data-do="nodeInfo" data-id="${n.id}" class="workerName">${icon('node',17)}<b>${esc(n.name)}</b>${status(nodeState(n))}</button>
+   <div class="workerSpecs">${n.count?esc(shortGPU(n.model))+' × '+n.count:n.cpu+'核 CPU'}<strong>${statNum(n.online?n[mapMetric]:null,'%')}</strong></div>
+   <div class="chips" style="--per:${cards.length>4?8:4}">${cards.map(d=>{
+    const v=d[mapMetric],labels=d.peers.map(j=>j.name+(j.pd?(j.slots.indexOf(d.index)<j.pd.prefill?' · Prefill':' · Decode'):''));
+    return `<button data-do="openCard" data-id="${n.id}:${d.index}" title="${esc([d.member,'GPU '+(d.local??d.index),statNum(v,'%'),...labels].filter(Boolean).join(' · '))}" style="--c:${scale(v)};--fill:${v??0}%"><b>${v??'–'}</b><i></i></button>`
+   }).join('')||'<small>尚无单卡指标</small>'}</div>
+   <div class="workerJobs">${running.length?running.slice(0,2).map(j=>btn(esc(j.name),'jobInfo',j.kind==='model'?'model':'lab','chipJob',j.id)).join('')+(running.length>2?link('+'+(running.length-2),'nodeInfo',n.id):''):n.kind==='Kubernetes'?'Kubernetes · 只读':n.online?'暂无运行负载':'节点离线'}${n.count>24?link('全部设备','nodeInfo',n.id):''}</div></article>`;
+ };
+ const groups=list.map(({c,nodes})=>`<section class="pool"><div class="poolHead">${icon('cluster',19)}<h3>${esc(c.name)}</h3><small>${c.type||''}　${nodes.length}个节点　${sum(nodes,n=>n.count)}张卡</small>${c.type?link('集群详情','clusterInfo',c.id):''}</div><div class="rack">${nodes.map(card).join('')}</div></section>`).join('');
+ return panel('',filters)+`<div class="fleet"><div class="fleetHeader"><div><div class="fleetBrand">${icon('topology',22)}<b>算力全景</b><small>${S.demo?'演示环境':'节点心跳'} · ${stamp(lastUpdate).slice(11)}</small></div><div class="fleetCount">${[[list.length,'资源组'],[shown.filter(n=>n.online).length+'/'+shown.length,'在线节点'],[sum(shown,n=>n.count),'GPU'],[jobs.length,'运行负载']].map(([a,b])=>`<span><b>${a}</b>${b}</span>`).join('')}</div></div>
+ <div class="mapLegend"><div class="seg">${btn('GPU利用率','mapMetric','',mapMetric==='util'?'chosen':'','util')}${btn('显存使用率','mapMetric','',mapMetric==='mem'?'chosen':'','mem')}</div><div>${[[0,'0–24%'],[25,'25–49%'],[50,'50–74%'],[75,'75–89%'],[90,'≥90%'],[null,'无数据']].map(([v,b])=>`<span><i style="background:${scale(v)}"></i>${b}</span>`).join('')}</div></div></div>${groups||blank('没有符合筛选条件的节点')}</div>`;
+}
+function benchForm(){
+ const jobs=scoped(S.jobs).filter(j=>j.kind==='model'&&(!j.task||j.task==='chat')&&active(j));
+ if(!jobs.length)return pop('新建压测',note('请先部署并启动对话模型。'));
+ pop('新建压测',pick('对话模型','job',jobs.map(j=>[j.id,j.name+' · '+row(S.tenants,j.tenant).name]))+
+ pair(input('并发档位（逗号分隔）','levels','1,4,8,16'),integer('每档请求数','count',16,1,128))+
+ pair(integer('最大输出词元','limit',128,1,1024),integer('首词P99目标（ms）','slo',1000,1,60000))+
+ '<label>测试提示词<textarea name="prompt" maxlength="4096" required>请介绍GPU推理的主要优化方法。</textarea></label>'+
+ note(S.demo?'模拟评估仅演示报告结构，不代表实测性能。':'直接压测上游，会消耗算力并产生账单。最多6档、每档128次，请在受控测试环境执行。')+
+ (!S.demo?'<label class="check"><input type="checkbox" required>已确认测试窗口和费用</label>':''),
+ async b=>{selectedBench=(await api('benchmark',b)).id;modal.close();await reload()},'开始评估');
+}
+const benchList=()=>scoped(S.benchmarks||[]);
+const currentBench=()=>benchList().find(b=>b.id===selectedBench)||benchList()[0];
+const benchColumns=['并发','成功 / 请求','成功率','输出词元/s','请求/s','首词样本','首词P50','首词P95','首词P99','总耗时P99'];
+const benchValues=r=>[r.c,r.ok+' / '+r.n,(100*r.ok/r.n).toFixed(1)+'%',r.tps.toFixed(2),r.rps.toFixed(2),r.ttftSamples??r.ok,...[r.p50,r.p95,r.p99,r.latency].map(v=>v==null?'—':v+'ms')];
+function benchPage(){
+ const b=currentBench();
+ if(!b)return panel('性能评估',`<div class="benchEmpty">${icon('bench',46)}<h2>比较不同并发下的吞吐和首词延迟</h2><p>选择已部署的对话服务，设置并发档位与延迟目标。完成后可查看分位数并导出报告。</p>${btn('新建压测','benchForm','plus','primary')}</div>`);
+ const rows=b.rows,ok=rows.filter(x=>x.ok===b.count&&(x.ttftSamples??x.ok)===x.ok&&x.p99!=null&&x.p99<=b.slo),best=ok.at(-1);
+ const chart=(k,title,unit,accent)=>{
+  const peak=Math.max(1,...rows.map(r=>r[k]||0),k==='p99'?b.slo:0);
+  return panel(title,`<div class="benchChart">${k==='p99'?`<i style="bottom:${100*b.slo/peak}%"></i>`:''}${rows.map(r=>`<div><div style="height:${100*(r[k]||0)/peak}%;background:${accent}"><b>${statNum(r[k])}</b></div><small>${r.c}并发</small></div>`).join('')}</div>`,`<small>${unit}</small>`);
+ };
+ return panel('',`<div class="filters"><select id="report" aria-label="历史压测">${options(benchList().map(v=>[v.id,v.model+' · '+stamp(v.time)]),b.id)}</select>${tag(({running:'运行中',done:'已完成',failed:'执行失败',interrupted:'已中断',stopped:'已停止'})[b.state],'blue')}${b.demo?tag('模拟报告 · 非实测','orange'):''}${b.state==='running'?btn('停止压测','benchStop','','red',b.id):rows.length?btn('导出CSV','benchExport','download'):''}</div>`)+
+ `<div class="sumrow panel"><div>峰值输出词元/s<b>${fmt(Math.max(0,...rows.map(r=>r.tps)))}</b></div><div>首词P99目标<b>${b.slo}ms</b></div><div>达标最高并发<b>${best?.c??'—'}</b></div><div>完成档位<b>${rows.length} / ${b.levels.length}</b></div></div>`+
+ (rows.length?`<div class="testGraphs">${chart('tps','输出吞吐','词元/s','#12ac96')}${chart('p99','首词延迟P99','ms · 虚线为目标','#647ae2')}</div>`+panel('并发测试结果',table(benchColumns,rows.map(benchValues))+`<p class="explain">每档${b.count}次请求，最多输出${b.limit}词元。达标需全部成功、首词采样完整且P99不超过目标。${b.demo?'模拟数据仅用于演示。':'仅统计有有效用量的成功响应。'}</p>`):blank('等待第一档结果'))+(b.state==='failed'?note('压测失败，请检查上游的流式响应、usage和模型状态。'):'');
+}
+function benchExport(){
+ const b=currentBench(),a=document.createElement('a');
+ const csv=[['模型',b.model],['数据来源',b.demo?'模拟数据':'实际请求'],['时间',stamp(b.time)],['目标ms',b.slo],['每档请求数',b.count],['最大输出词元',b.limit],['状态',b.state],benchColumns,...b.rows.map(benchValues)].map(r=>r.join(',')).join('\r\n');
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='UniGPU-'+(b.demo?'demo-':'')+b.model+'-'+b.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+setInterval(async()=>{
+ if(S&&page==='bench'&&!document.hidden&&!modal.open&&benchList().some(b=>b.state==='running')&&!refreshing){
+  refreshing=true;try{await reload()}catch(e){toast(e.message,true)}finally{refreshing=false}
+ }
+},2500);
+Object.assign(extraActions,{providerForm,addParam,benchForm,benchExport,
+ benchStop:async id=>{await api('bench-stop',{id});await reload()},
+ mockSSO:()=>toast('演示入口，实际登录需要受信身份代理。'),
+ mapType:k=>{mapType=k;renderContent()},mapMetric:k=>{mapMetric=k;renderContent()}
+});
