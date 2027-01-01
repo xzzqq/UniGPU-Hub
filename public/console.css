@@ -316,3 +316,62 @@ dialog.routeForm{width:min(720px,94vw)}
 .hostIcon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:var(--soft);color:var(--blue)}.hostMeters{margin:20px 0;gap:28px}.hostMeter b{font-size:24px;font-weight:600}.hostMeter div{height:6px;background:var(--line);border-radius:8px;margin:5px 0 7px}.hostMeter i{display:block;height:100%;background:#02a590;border-radius:8px}.hostMeter+.hostMeter i{background:#547fee}.hostFooter{font-size:12px;color:var(--sub);justify-content:space-between;flex-wrap:wrap;gap:6px}
 .hostActions button{width:100%;padding:14px 0;color:var(--ink);text-align:left;border:0;background:transparent}.hostActions button+button{border-top:1px solid var(--line)}.hostActions button svg,.hostActions button:hover b{color:var(--blue)}.hostActions button b{font-size:14px;font-weight:600}
 @media(max-width:750px){.hostPanels{grid-template-columns:minmax(0,1fr)}.hostMeters{gap:14px}.hostActions,.hostDetail{padding:0 15px 15px}}
+
+/* Keep navigation independent from the page and the drawer scroll areas. */
+#sideNav{overscroll-behavior-y:contain;overflow-anchor:none}
+html:has(#modal[open]){overflow:hidden}
+#modal.drawer{
+ --drawer-width:560px;--drawer-pad:26px;
+ position:fixed;inset:0 0 0 auto;margin:0;
+ width:min(var(--drawer-width),100vw);max-width:100vw;
+ height:100vh;height:100dvh;max-height:none;padding:0;
+ background:var(--surface,#fff);color:var(--ink);border:0;border-left:1px solid var(--line);
+ border-radius:0;box-shadow:-12px 0 42px #102e411c;overflow:hidden;
+}
+#modal.drawer.wide{--drawer-width:min(1040px,85vw)}
+#modal.drawer:is(.routeForm,.newDeploy,.planModal){--drawer-width:760px}
+#modal.drawer:is(.repoDialog,.engineForm,.cloudForm){--drawer-width:640px}
+#modal.drawer::backdrop{background:rgba(15,35,45,.28);backdrop-filter:none}
+.night #modal.drawer::backdrop{background:rgba(2,9,18,.52)}
+#modal.drawer .modalhead,#modal.drawer .modalfoot{
+ flex:none;background:var(--surface,#fff);padding:16px var(--drawer-pad);border-color:var(--line)
+}
+#modal.drawer .modalhead{gap:13px;min-height:82px;justify-content:flex-start}
+.drawerIcon{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;background:var(--soft);color:var(--blue);flex:none}
+.drawerHeading{flex:1;min-width:0}
+.drawerHeading small{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--sub)}
+#drawerTitle{font-size:19px;line-height:1.4;margin:2px 0 0;overflow-wrap:anywhere;color:var(--ink);outline:none}
+#modal.drawer .modalhead .iconbtn{flex:none;background:var(--bg);color:var(--sub);border-radius:9px}
+#modal.drawer .modalhead .iconbtn:hover{background:var(--soft);color:var(--blue)}
+#modal.drawer #form{flex:1;min-height:0;min-width:0}
+#modal.drawer .modalbody{
+ flex:1;min-height:0;min-width:0;align-content:start;padding:22px var(--drawer-pad);
+ overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+ scroll-padding-block:18px
+}
+#modal.drawer .modalbody>*{flex-shrink:0;min-width:0}
+#modal.drawer .modalfoot{padding-block:14px calc(14px + env(safe-area-inset-bottom));gap:10px;box-shadow:0 -4px 16px #14354004}
+#modal.drawer .modalfoot .btn{min-height:37px;padding-inline:19px}
+#modal.drawer .modalbody>.error:empty{display:none}
+.drawerGroup{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.drawerGroup+.drawerGroup{border-top:1px solid var(--line);margin-top:5px;padding-top:19px}
+.drawerGroup h3{font-size:15px;display:flex;align-items:center;gap:9px;margin:0;color:var(--ink)}
+.drawerGroup h3:before{content:"";width:3px;height:15px;background:var(--blue);border-radius:3px}
+.drawerGroup :is(input,select){min-height:39px}
+#modal.drawer .pair>*{min-width:0}
+@media(max-width:840px){
+ #modal.drawer.wide{--drawer-width:100vw}
+}
+@media(max-width:600px){
+ #modal.drawer{--drawer-pad:17px;width:100vw;border:0}
+ #modal.drawer .modalhead{min-height:68px;padding-block:12px}
+ #modal.drawer .modalbody{padding-block:17px}
+ #modal.drawer .pair{grid-template-columns:minmax(0,1fr)}
+ #drawerTitle{font-size:17px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #modal.drawer[open]{animation:drawerEnter .24s cubic-bezier(.22,.78,.22,1)}
+ #modal.drawer[open]::backdrop{animation:drawerShade .2s ease-out}
+}
+@keyframes drawerEnter{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes drawerShade{from{opacity:0}to{opacity:1}}

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智能体对话 · UniGPU-Hub</title>
+<link rel="stylesheet" href="/chat-app.css"><link rel="icon" href="/logo.svg">
+<script src="/chat-app.js" defer></script></head>
+<body><main>
+<header><img src="/logo.svg" width="32" alt=""><strong>UniGPU-Hub</strong><button id="clear">新对话</button></header>
+<section id="messages" role="log" aria-live="polite"></section>
+<div id="denied" hidden>当前应用不可用或需要授权。<a href="/" target="_blank" rel="noopener">登录平台</a> 后请刷新本页。</div>
+<form hidden>
+<label hidden><input type="checkbox">允许本轮将相关数据发送到外部模型或MCP服务</label>
+<textarea maxlength="5000" required placeholder="输入问题，Enter发送，Shift+Enter换行" aria-label="输入问题"></textarea>
+<footer><small></small><button type="submit">发送</button></footer></form>
+</main></body></html>

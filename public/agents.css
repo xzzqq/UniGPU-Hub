@@ -1,0 +1,94 @@
+.agentStudio{display:grid;gap:16px;min-width:0}
+.agentStudio .panel{padding:0;margin:0;min-width:0;overflow:hidden}
+.agentStudio .agToolbar,.agPick,.agButtons,.agHead,.agLine,.agMode,.agTabs,.agBottom form>div,.agReply strong{display:flex;align-items:center;gap:10px}
+.agentStudio .agToolbar{padding:12px 18px;justify-content:space-between;flex-wrap:wrap}
+.agPick{color:var(--blue);min-width:0;flex-wrap:wrap}
+.agPick select{font-weight:600;max-width:min(330px,65vw);color:var(--ink)}
+#agentStatus,.agHead>span,.agParams summary span,.agBottom small{font-size:12px;color:var(--sub);font-weight:400}
+.agColumns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(345px,1fr);gap:16px;align-items:stretch}
+.agConfig fieldset{min-width:0;border:0;margin:0;padding:18px 20px 21px;display:grid;gap:16px}
+.agHead{padding:14px 20px;min-height:58px;border-bottom:1px solid var(--line)}
+.agHead h2{font-size:16px;margin-right:auto}
+.agFields,.agResources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.agConfig label,.agImport label{display:grid;min-width:0;gap:7px;font-weight:500}
+.agConfig :is(input,textarea,select),.agImport textarea{width:100%;min-width:0;font-weight:400}
+.agConfig textarea,.agImport textarea,#agentQuestion{font:inherit;line-height:1.75;resize:vertical}
+.agParams{font-size:13px;color:var(--sub);border-block:1px solid var(--line);padding:12px 0}
+.agParams summary,.agReply summary{cursor:pointer;color:var(--blue)}
+.agParams summary span{float:right}
+.agParams[open] .agFields{margin:14px 0}
+.agLine,.agBottom form>div{justify-content:space-between}
+.agConfig .agMode{display:flex;color:var(--sub);font-size:12px;white-space:nowrap}
+.agConfig .agMode select{width:auto;height:31px;font-size:12px}
+.agResource,.agOption{border:1px solid var(--border);border-radius:11px;padding:12px;display:flex;align-items:center;gap:10px;background:var(--surface,#fff);text-align:left;min-width:0;color:var(--ink)}
+.agResource:hover,.agOption:has(input:checked){border-color:var(--blue);background:var(--soft)}
+.agResource i,.agWelcome i{flex:none;display:grid;place-items:center;background:var(--soft);color:var(--blue);border-radius:10px;width:34px;height:34px}
+.agResource span,.agOption span{min-width:0;flex:1}
+.agResource b,.agOption b{font-size:13px;font-weight:600}
+.agResource em{font-style:normal;color:var(--blue);font-size:12px}
+.agResource small,.agOption small,.agReply small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+.agResource small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.agResource>svg{color:var(--sub)}
+.agPreview{display:flex;flex-direction:column}
+.agTabs{gap:2px;padding:3px;border-radius:9px;background:var(--bg)}
+.agTabs .btn.link{padding:4px 9px;font-size:13px;color:var(--sub);height:29px}
+.agTabs .btn.agChosen{background:var(--surface,#fff);color:var(--blue);box-shadow:0 1px 4px #092c4714;text-decoration:none}
+#agentThread{display:flex;flex-direction:column;min-height:310px;flex:1 1 0;overflow:auto;padding:20px;gap:18px;background:linear-gradient(180deg,var(--bg),transparent 50%);overflow-wrap:anywhere}
+#agentThread>*{flex-shrink:0}
+.agWelcome{text-align:center;max-width:330px;margin:auto}
+.agWelcome i{margin:0 auto 14px;width:60px;height:60px;border-radius:19px;box-shadow:0 5px 20px #007f7212}
+.agWelcome h3{font-size:19px;margin:0 0 8px}
+.agWelcome p{font-size:14px;line-height:1.8;color:var(--sub);margin:0 0 14px}
+.agWelcome .btn{font-size:12px;border-radius:20px;margin:4px 3px;height:auto;min-height:32px}
+.agAsk{align-self:flex-end;max-width:86%;background:var(--soft);border-radius:14px 14px 3px 14px;padding:10px 15px;white-space:pre-wrap}
+.agReply{line-height:1.75}
+.agReply strong{color:var(--blue);margin-bottom:6px}
+.agReply>div,.agReply details p{white-space:pre-wrap}
+.agReply details{margin-top:9px;border-radius:8px;background:var(--bg);padding:8px 12px;font-size:12px}
+.agReply details div{padding:7px 0;border-top:1px solid var(--line);margin-top:7px}
+.agReply details p{color:var(--sub);max-height:180px;overflow:auto}
+.agProblem{color:#d35c58}
+.agNotice{padding:10px 18px;font-size:13px;background:var(--soft);color:var(--blue)}
+.agBottom{padding:12px 17px 18px}
+.agBottom form{padding:10px 12px;border-radius:12px;border:1px solid var(--border)}
+.agBottom form:focus-within{border-color:var(--blue)}
+#agentQuestion{width:100%;padding:2px;border:0;outline:0;box-shadow:none;min-height:55px;max-height:180px;background:transparent}
+.agBottom .btn{font-size:13px;height:33px}
+.agBottom .agConsent,label.agOption{display:flex;flex-direction:row;align-items:center;cursor:pointer}
+.agConsent{font-size:12px;color:var(--sub);padding:6px 0 12px}
+.agOption small{max-height:80px;overflow:auto;overflow-wrap:anywhere}
+.agOption input,.agConsent input{width:16px;height:16px;accent-color:var(--blue);flex:none}
+.agImport{display:grid;gap:10px}
+
+@media(max-width:1070px){
+ .agColumns{grid-template-columns:minmax(0,1fr)}
+ .agPreview{min-height:550px}
+ #agentThread{flex:1 1 340px;max-height:500px}
+}
+@media(max-width:550px){
+ .agFields,.agResources{grid-template-columns:1fr}
+ .agentStudio .agToolbar,.agConfig fieldset,.agHead{padding:12px}
+ .agParams summary span{float:none;display:block;margin-top:5px}
+ .agHead{flex-wrap:wrap}
+ .agButtons{gap:6px;flex-wrap:wrap}
+}
+
+.agConfig label.agMode{flex-direction:row;align-items:center}
+.agConfig label.agMode select{width:auto;min-height:30px;height:30px;padding-block:0}
+#app[data-section=agents] #taskGuide:has(.guideLaunch){bottom:var(--guide-bottom,14px)}
+@media(min-width:1071px) and (max-height:850px){
+ .agentStudio{gap:12px}
+ .agentStudio .agToolbar{padding-block:8px}
+ .agConfig fieldset{gap:10px;padding:12px 16px 14px}
+ .agHead{min-height:44px;padding:7px 16px}
+ .agParams{padding:7px 0}
+ .agConfig textarea{height:83px}
+ .agConfig .agResource{padding:8px;gap:7px}
+ .agFields,.agResources{gap:8px}
+ .agBottom{padding:8px 14px 12px}
+ #agentThread{min-height:242px;padding:14px}
+ .agBottom form{padding:7px 10px}
+ #agentQuestion{min-height:46px}
+ .agWelcome p{margin-bottom:6px}
+ .agWelcome i{width:46px;height:46px;margin-bottom:8px}
+}

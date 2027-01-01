@@ -21,6 +21,17 @@
 .sign label{gap:10px;font-size:14px}
 .sign :is(input,select,.btn.primary){min-height:47px;border-radius:10px;font-size:15px}
 .sign form>.brand{display:none}.sign small{line-height:1.8}
+.sign form:has(.loginSamples){width:min(418px,88%);gap:18px}
+.loginSamples{display:grid;gap:10px;min-width:0}
+.sampleHeading{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.sampleHeading span{font-size:12px;font-weight:400;color:var(--sub)}
+.sampleGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sampleAccount{display:grid;gap:3px;padding:10px 3px;border:1px solid var(--line);border-radius:9px;background:var(--surface,white);color:inherit;cursor:pointer;text-align:center;line-height:1.4;min-width:0}
+.sampleAccount strong{font-size:12px;font-weight:550}
+.sampleAccount span{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+.sampleAccount:hover,.sampleAccount:focus-visible,.sampleAccount[aria-pressed=true]{background:var(--soft);border-color:var(--blue);color:var(--blue)}
+.sampleAccount[aria-pressed=true] span{color:inherit}
+@media(max-width:940px) and (min-width:761px),(max-width:419px){.sampleGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .identityLinks{display:grid;gap:9px;border-top:1px solid var(--line);padding-top:20px}
 .identityLinks a{display:flex;align-items:center;justify-content:center}
 dialog.newDeploy{width:min(690px,96vw)}
