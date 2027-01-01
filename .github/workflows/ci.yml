@@ -22,6 +22,12 @@ jobs:
           node-version: '24'
       - name: Test control plane and agent
         run: node --test --test-concurrency=1
+      - name: Validate deployment scripts
+        if: runner.os == 'Linux'
+        run: |
+          bash -n ops/install-aliyun.sh
+          bash -n ops/l20-check.sh
+          node --check ops/verify-l20.mjs
       - name: Build offline demo
         run: node build-demo.mjs
       - name: Verify documentation links
