@@ -1,0 +1,46 @@
+# Controller and worker state
+data/
+.runtime/
+.qa/
+.unigpu/
+backups/
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.key
+*.pem
+*.pfx
+*.p12
+.env
+.env.*
+*.env
+!.env.example
+!*.env.example
+kubeconfig
+.kube/
+.ssh/
+
+# Local dev and generated pages
+node_modules/
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+UniGPU-Hub-*.html
+
+# External model files and container archives
+*.zip
+*.tar
+*.tar.*
+*.tgz
+*.safetensors
+*.bin
+*.gguf
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.engine
