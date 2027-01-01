@@ -1,0 +1,28 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test control plane and agent
+        run: node --test --test-concurrency=1
+      - name: Build offline demo
+        run: node build-demo.mjs
+      - name: Verify documentation links
+        run: node ops/check-docs.mjs
