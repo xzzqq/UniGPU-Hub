@@ -1,0 +1,56 @@
+/* Non-modal task guide. Keep the main toolbar and dialog actions usable. */
+#taskGuide{position:fixed;right:22px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:16;color:var(--ink);line-height:1.5;max-width:calc(100vw - 24px)}
+#taskGuide.guideLeft{right:auto;left:calc(var(--nav) + 22px)}
+#taskGuide button{background:none;color:inherit;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;padding:0;cursor:pointer}
+#taskGuide button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#taskGuide .guideLaunch{border-radius:24px;background:linear-gradient(120deg,#06665e,#008571);color:#fff;box-shadow:0 4px 16px #063e4430,0 1px 3px #05383426;padding:11px 17px 11px 14px;font-size:14px;font-weight:600;transition:transform .18s}
+#taskGuide .guideLaunch:hover{transform:translateY(-2px)}
+.guideBox{width:min(352px,calc(100vw - 24px));border:1px solid var(--border);border-radius:17px;background:var(--surface,#fff);box-shadow:0 14px 44px #0b2d4026,0 2px 9px #0b2d400f;max-height:calc(100dvh - 108px);display:flex;flex-direction:column;overflow:hidden}
+.guideTop{display:flex;align-items:center;gap:10px;background:linear-gradient(115deg,var(--soft),var(--surface,#fff));padding:13px 16px;color:var(--blue);border-bottom:1px solid var(--line)}
+.guideTop strong{font-size:16px;flex:1;color:var(--ink)}
+#taskGuide .guideIcon{width:30px;height:30px;border-radius:8px;color:var(--sub)}
+#taskGuide .guideIcon:hover,#taskGuide .guideRow:hover{background:var(--bg);color:var(--blue)}
+.guideList,.guideStep{overflow:auto;overscroll-behavior:contain;padding:8px 10px 12px}
+.guideIntro{font-size:13px;color:var(--sub);padding:6px 10px 8px}
+#taskGuide .guideRow{width:100%;text-align:left;padding:10px;border-radius:10px;gap:10px}
+.guideRow i{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--blue);background:var(--soft)}
+.guideRow span{flex:1}
+.guideRow b{font-weight:600;font-size:14px}
+.guideRow small,.guideStep small{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+.guideRow>svg{color:var(--muted)}
+.guideStep{padding:17px 19px}
+.guideTrail,.guideTrack,.guideFoot{display:flex;align-items:center;gap:8px}
+.guideTrail{justify-content:space-between;color:var(--blue);font-size:12px;font-weight:600}
+.guideTrack{gap:4px}
+#taskGuide .guideTrack button{flex:1;height:24px}
+.guideTrack span{height:4px;background:var(--line);width:100%;border-radius:3px}
+.guideTrack .filled span,.guideTrack button:hover span{background:var(--blue)}
+.guideStep h3{font-size:16px;margin:4px 0 6px}
+.guideStep p,.guideTip p{font-size:14px;line-height:1.8;color:var(--sub);overflow-wrap:anywhere}
+.guideStep small{margin-top:10px}
+.guideNote{background:var(--bg);color:var(--sub);margin-top:10px;padding:8px 10px;border-radius:7px;font-size:12px}
+.guideFoot{border-top:1px solid var(--line);padding:12px 18px;justify-content:flex-end}
+#taskGuide .guideFoot button{border-radius:8px;border:1px solid var(--border);padding:7px 13px;font-size:13px}
+#taskGuide .guideFoot button:hover{background:var(--soft)}
+#taskGuide .guideFoot .guideText{margin-right:auto;color:var(--sub);border:0;padding-inline:3px}
+#taskGuide .guideFoot .guidePrimary{background:#007f72;color:#fff;border-color:transparent}
+#taskGuide .guideFoot .guidePrimary:hover{background:#006d63}
+.guideFocus{outline:2px solid #09b29a!important;outline-offset:3px!important;box-shadow:0 0 0 7px #09b29a22!important;scroll-margin:95px 14px 90px}
+nav .guideFocus{outline-offset:-2px!important;box-shadow:none!important}
+.guideTip{display:flex;gap:10px;border-radius:10px;padding:12px 14px;color:var(--blue);background:var(--soft)}
+.guideTip svg{flex:none}
+.guideTip p{font-size:13px;margin-top:4px}
+#app:has(#taskGuide) main{padding-bottom:92px}
+#app:has(.guideStep) main{padding-bottom:min(420px,55vh)}
+@media(max-width:840px){#taskGuide.guideLeft{right:12px;left:auto}}
+#app[data-section=play] #taskGuide:has(.guideLaunch){bottom:96px}
+body.mobile #taskGuide,#app:has(.atlas.enlarged) #taskGuide{display:none}
+@media(max-width:700px){
+ #taskGuide{right:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
+ #taskGuide .guideLaunch{padding:10px 13px;font-size:13px}
+ .guideBox{max-height:calc(100dvh - 78px)}
+ .guideStep{padding:10px 14px;max-height:37dvh}
+ .guideStep p{font-size:13px}
+ .guideTop,.guideFoot{padding:9px 12px}
+ #taskGuide .guideFoot button{padding:7px 9px}
+}

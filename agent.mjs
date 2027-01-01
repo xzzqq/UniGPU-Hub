@@ -2,6 +2,7 @@ for(const key of Object.keys(process.env))if(key.startsWith('AAOS_'))process.env
 import {discoverFabric,planArgs} from './lib/parallel-worker.mjs';
 import {stageModel} from './lib/model-files.mjs';
 import {resolve,isAbsolute,basename} from 'node:path';
+import {modelUserArgs,probeImage,tailLogs,diagnose,redact} from './lib/runtime.mjs';
 import {engineQueue,pinnedRunImage} from './lib/engine-worker.mjs';
 import {existsSync} from 'node:fs';
 import {execFile} from 'node:child_process';
@@ -102,6 +103,11 @@ export async function inventory(env=process.env,run=cli,allowDocker=true,deviceE
   n.templateSupport=true;n.fabric=discoverFabric(env);
   n.repositorySupport=true;
   n.engineSupport=true;
+  n.engineRepos=(env.UNIGPU_ENGINE_REPOS||'').split(',').map(x=>x.trim()).filter(Boolean);
+  if(n.nvidia){
+   try{n.driver=(await run('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'])).split(/\r?\n/)[0]}catch{}
+   if(n.runtime)try{n.toolkit=!!JSON.parse(await run('docker',['info','--format','{{json .Runtimes}}'])).nvidia}catch{}
+  }
   const count=Number(env.UNIGPU_ASCEND_COUNT||0);
   if(!n.count&&n.runtime&&Number.isSafeInteger(count)&&count>0&&count<=128&&
      Array.from({length:count},(_,i)=>'/dev/davinci'+i).every(path=>deviceExists(path))){
@@ -176,6 +182,7 @@ export function dockerArgs(j,env=process.env,modelDir,fabric=discoverFabric(env)
   if(!(j.plan?.machines>1))args.push('-p',bind+'::'+j.port);
   if(j.repositoryId){
     if(j.kind!=='model'||!/^[0-9a-f]{16}$/.test(j.repositoryId)||!modelDir||!isAbsolute(modelDir)||basename(modelDir)!==j.repositoryId||/[,"\r\n]/.test(modelDir))throw Error('模型目录无效，请检查工作端存储路径');
+    if(j.qwen4)args.push(...modelUserArgs());
     args.push('--mount','type=bind,source='+modelDir+',target=/models/unigpu,readonly','-e','HF_HUB_OFFLINE=1','-e','TRANSFORMERS_OFFLINE=1');
     j={...j,model:'/models/unigpu'};
   }
@@ -192,9 +199,13 @@ export function dockerArgs(j,env=process.env,modelDir,fabric=discoverFabric(env)
   if(j.mode==='vgpu'&&!j.slice&&!/^MIG-[\w/-]+$/.test(j.partition?.uuid||''))throw Error('缺少MIG分区标识');
   if(j.slots.length&&j.engineFamily!=='ascend')args.push('--gpus','"device='+(j.mode==='vgpu'&&!j.slice?j.partition.uuid:j.slots.join(','))+'"');
   if(j.kind==='lab')args.push('-v',name+'-work:/home/jovyan/work','-e','JUPYTER_TOKEN='+j.secret);
-  if(j.kind==='model')args.push('--shm-size','2g','-e','VLLM_API_KEY='+j.secret);
+  if(j.kind==='model')args.push('--shm-size',String(j.shm??2)+'g','-e','VLLM_API_KEY='+j.secret);
   const omni=['image','video'].includes(j.task);
-  const params=Object.entries(j.params||{}).flatMap(([k,v])=>['--'+k,v]);
+  const params=Object.entries(j.params||{}).flatMap(([k,v])=>{
+    if(k==='disable-flashinfer-autotune'&&v==='false')return [];
+    if(['enable-prefix-caching','disable-flashinfer-autotune','enforce-eager'].includes(k))return ['--'+(v==='false'?'no-':'')+k];
+    return ['--'+k,v];
+  });
   if(j.plan)return planArgs(j,args,params,fabric);
   if(j.pd){
     if((j.engineId?j.engineFamily!=='sglang':j.image!==env.UNIGPU_PD_IMAGE)||j.slots.length!==j.pd.prefill+j.pd.decode)throw Error('PD镜像或卡数不匹配');
@@ -219,6 +230,9 @@ export function dockerArgs(j,env=process.env,modelDir,fabric=discoverFabric(env)
   return args;
 }
 async function reconcile(j,ctx){
+  const stage=(stage,logs='',hint='')=>{
+    if(j.kind==='model')reports.set(j.id,{status:'pending',run:j.run,diagnostic:{stage,logs,hint}});
+  };
   const name=container(j);
   const found=await cli('docker',['ps','-a','--filter','name=^/'+name+'$','--format','{{.Names}}']);
   if(found){
@@ -231,9 +245,16 @@ async function reconcile(j,ctx){
   }
   if(j.partition?.pending)return provision(j);
   if(!found){
+    stage('核验模型文件与分片');
     const modelDir=j.repositoryId?await stageModel(j,{...ctx,stopped:()=>desired.get(j.id)!=='running'}):undefined;
     if(desired.get(j.id)!=='running')return {status:'pending'};
     const args=dockerArgs(j,process.env,modelDir);
+    if(j.qwen4){
+      stage('检查'+j.gpu+'卡环境与分词器');
+      const probe=await probeImage(j.imageId,j.slots,modelDir);
+      if(probe.error||!probe.native||!probe.flashinfer||probe.count!==j.slots.length)throw Error('Qwen4自检失败 · '+(probe.error||'CUDA设备或原生分词器不可用'));
+    }
+    stage('准备容器镜像');
     if(j.plan&&!j.launchImage){
       try{await exec('docker',['pull',j.image],{timeout:1800000,maxBuffer:50*1024*1024,windowsHide:true})}
       catch{await cli('docker',['image','inspect',j.image,'--format','{{.Id}}'])}
@@ -243,10 +264,17 @@ async function reconcile(j,ctx){
     if(!j.engineId&&!j.plan)try{await exec('docker',['pull',j.image],{timeout:1800000,maxBuffer:50*1024*1024,windowsHide:true})}
     catch{await cli('docker',['image','inspect','--format','{{.Id}}',j.image])}
     if(desired.get(j.id)!=='running')return {status:'pending'};
+    stage('启动推理容器');
     await cli('docker',args);
   }
   const running=await cli('docker',['inspect','--format','{{.State.Running}}',name]);
-  if(running!=='true')throw Error('容器已退出，请在工作端检查日志');
+  const logs=j.kind==='model'?await tailLogs(name,j.secret):'';
+  if(running!=='true'){
+    const oom=await cli('docker',['inspect','--format','{{.State.OOMKilled}}',name]).catch(()=>'');
+    const hint=diagnose(oom==='true'?'OOMKilled':logs);
+    return {status:'failed',error:'容器已退出 · '+hint,diagnostic:{stage:'启动失败',logs,hint}};
+  }
+  const waiting={status:'pending',diagnostic:{stage:'加载权重，等待健康检查',logs}};
   if(j.plan&&j.rank>0)return {status:'running'};
   const port=j.plan?.machines>1?j.plan.api:Number((await cli('docker',['port',name,j.port+'/tcp'])).split('\n')[0].split(':').at(-1));
   if(!port)throw Error('未取得端口映射');
@@ -255,9 +283,9 @@ async function reconcile(j,ctx){
   try{
     const r=await fetch(uri+(j.kind==='model'?'/health':'/'),{headers:j.pd||j.engineFamily==='sglang'?{authorization:'Bearer '+j.secret}:{},signal:AbortSignal.timeout(3500),redirect:'manual'});
     await r.body?.cancel();
-    if(j.kind==='model'&&!r.ok)return {status:'pending'};
-    return {status:'running',publicPort:port};
-  }catch{return {status:'pending'}}
+    if(j.kind==='model'&&!r.ok)return waiting;
+    return {status:'running',publicPort:port,diagnostic:{stage:'健康检查通过',logs}};
+  }catch{return waiting}
 }
 const busy=new Set(),reports=new Map(),desired=new Map();
 function reconcileJobs(data,ctx){
@@ -270,8 +298,9 @@ function reconcileJobs(data,ctx){
     if((j.plan||j.partition?.pending||j.repositoryId)&&j.desired==='running'&&reports.get(j.id)?.status==='failed')continue;
     busy.add(j.id);
     reconcile(j,ctx).then(report=>reports.set(j.id,{...report,run:j.run})).catch(e=>{
-      const error=e.message.startsWith('Command failed')?'Docker执行失败，请在工作端核对镜像、资源与运行时':e.message.slice(0,100);
-      reports.set(j.id,{status:'failed',error,run:j.run});
+      const logs=redact(e.stderr,j.secret);
+      const error=e.message.startsWith('Command failed')?'Docker执行失败 · '+diagnose(logs):redact(e.message,j.secret).slice(0,150);
+      reports.set(j.id,{status:'failed',error,run:j.run,diagnostic:{stage:'部署失败',logs,hint:error}});
     }).finally(()=>busy.delete(j.id));
   }
 }

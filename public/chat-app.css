@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+body{margin:0;color:#1d304f;font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif;background:linear-gradient(148deg,#eff4ff,#f7fafc 55%,#e9f9f5)}
+main{max-width:880px;height:100dvh;margin:auto;display:flex;flex-direction:column;padding:0 clamp(12px,3vw,32px) 18px}
+header,footer{display:flex;align-items:center;gap:12px;padding:16px 0}
+header{border-bottom:1px solid #dce5f1;font-size:17px}
+strong{overflow-wrap:anywhere}
+button{background:white;cursor:pointer;color:#2762dc;border-radius:10px;padding:9px 17px;border:1px solid #dce5f1;margin-left:auto;flex:none}
+button[type=submit]{background:#2867ea;color:white;border:0}
+button:disabled{opacity:.65}
+section{flex:1;overflow:auto;min-height:0}
+section div{width:fit-content;max-width:86%;padding:13px 19px;white-space:pre-wrap;overflow-wrap:anywhere;margin:18px 0;border-radius:16px 16px 16px 3px;background:white;box-shadow:0 3px 12px #24416b08}
+section .welcome{margin:10vh auto 40px;background:none;box-shadow:none;text-align:center;font-size:19px;font-weight:600}
+section .user{margin-left:auto;background:#2762dc;color:white;border-radius:16px 16px 3px 16px}
+form{background:white;box-shadow:0 6px 20px #2847790a;border:1px solid #dbe4f0;border-radius:18px;padding:14px}
+textarea{width:100%;min-height:65px;resize:none;border:none;font:inherit;color:inherit}
+footer{padding:2px 0 0}small,label{font-size:12px;color:#536586}
+#denied{text-align:center;margin:auto auto 20vh}

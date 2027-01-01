@@ -44,3 +44,4 @@ UniGPU-Hub-*.html
 *.onnx
 *.ckpt
 *.engine
+/dist/

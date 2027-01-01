@@ -1,3 +1,4 @@
+import {version} from './lib/version.mjs';
 import {makeRepository} from './lib/repo-service.mjs';
 import {demoRepositories} from './lib/repository.mjs';
 import {resolve} from 'node:path';
@@ -10,8 +11,12 @@ import {benchPlan,simulateBench} from './lib/features.mjs';
 import {runBench} from './lib/bench.mjs';
 import {forwardStream} from './lib/stream.mjs';
 import {demoGatewayUsage,initGateway,gatewayView,gatewayStats,admit,settle,onlineTargets} from './lib/gateway.mjs';
-import {trial} from './lib/inference.mjs';
-import {upgradeDemo} from './lib/data.mjs';
+import {trial,infer} from './lib/inference.mjs';
+import {saveAgent,runAgentChat,agentView} from './lib/agents.mjs';
+import {appHttp} from './lib/app-http.mjs';
+import {appAction,appsView,appendRun} from './lib/apps.mjs';
+import {agentConnectors} from './lib/agent-connectors.mjs';
+import {upgradeDemo,demoAccounts} from './lib/data.mjs';
 import http from 'node:http';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -20,7 +25,10 @@ import {check,hash,password,same,seed,search,str,token,id,num,online} from './li
 import {mutate,visible,inScope,event,find} from './lib/control.mjs';
 import {sync,endpoint} from './lib/worker.mjs';
 
-const files={'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
+function keyAllows(key,type,id){
+  return key.grants===undefined||key.grants?.type===type&&key.grants.ids.includes(id);
+}
+const files={'/center.css':['center.css','text/css'],'/center.js':['center.js','text/javascript'],'/chat-app.js':['chat-app.js','text/javascript'],'/chat-app.css':['chat-app.css','text/css'],'/agents.js':['agents.js','text/javascript'],'/agents.css':['agents.css','text/css'],'/guide.js':['guide.js','text/javascript'],'/guide.css':['guide.css','text/css'],'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
 const money=x=>(x/1e8).toFixed(8);
 const iso=t=>new Date(t+28800000).toISOString().slice(0,19).replace('T',' ');
 const quote=x=>'"'+String(x).replace(/^[\s]*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
@@ -105,6 +113,7 @@ export function createServer(env=process.env,options={}){
     return answer;
   }
   let ongoing;
+  const connectors=agentConnectors(env,demo);
   const lifetime=new AbortController();
   const modelRoot=resolve(dir,'models');
   const repository=makeRepository({state:()=>s,tx,root:modelRoot,env,demo,signal:lifetime.signal,request:options.modelRequest});
@@ -128,6 +137,7 @@ export function createServer(env=process.env,options={}){
     }
   });
   if(s.benchmarks?.some(x=>x.state==='running'))tx(next=>{for(const p of next.benchmarks)if(p.state==='running')p.state='interrupted'});
+  const serveApp=appHttp();
   const sessions=new Map(),attempts=new Map();
   const server=http.createServer(async(req,res)=>{
     const json=(obj,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))};
@@ -162,11 +172,21 @@ export function createServer(env=process.env,options={}){
         }
         if(!post&&p==='/'){
           res.setHeader('Content-Type','text/html; charset=utf-8');
-          return res.end(readFileSync(new URL('./public/initialize.html',import.meta.url)));
+          return res.end(readFileSync(new URL('./public/initialize.html',import.meta.url),'utf8').replace('{{VERSION}}',version));
         }
         check(!post&&['/initialize.js','/initialize.css','/logo.svg','/health'].includes(p),'请先完成初始化',409);
       }
       if(p==='/api/initialize')return json({error:'本机已完成初始化，请刷新页面登录。'},409);
+      const standalone=/^\/(apps|embed)\/([a-f0-9]{16})$/.exec(p);
+      if(!post&&standalone){
+        check(!s.initializing,'请先完成初始化',409);
+        const a=s.agents?.find(x=>x.id===standalone[2]);
+        const embedded=standalone[1]==='embed';
+        check(a?.release?.enabled&&a.release.channels.includes(embedded?'embed':'web'),'应用未上线',404);
+        if(embedded)res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'self' "+(a.release.origin||'')+"; base-uri 'none'; object-src 'none'");
+        res.setHeader('Content-Type','text/html; charset=utf-8');
+        return res.end(readFileSync(new URL('./public/chat-app.html',import.meta.url)));
+      }
       if(!post&&Object.hasOwn(files,p)){
         const [file,mime]=files[p];res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-cache'});
         return res.end(readFileSync(new URL('./public/'+file,import.meta.url)));
@@ -182,14 +202,16 @@ export function createServer(env=process.env,options={}){
       }
       const b=post&&!uploading&&!modelUpload?await body(req):{};
       if(p==='/worker/sync'&&post&&!demo)return json(tx(next=>sync(next,b,bearer)));
-      if(p==='/api/info'&&!post)return json({demo,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:sessions.get(session)?.exp>Date.now(),sso:config.sso,accounts:demo?s.users.filter(u=>!u.disabled&&!u.sso).map(({account,name,role})=>({account,name,role})):[]});
+      if(p==='/api/info'&&!post)return json({demo,version,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:sessions.get(session)?.exp>Date.now(),sso:config.sso,accounts:demo?demoAccounts(s.users):[]});
       if(p==='/api/logout'&&post){sessions.delete(session);setCookie('',0);return json({ok:true})}
       if(p==='/api/login'&&post){
         const ip=req.socket.remoteAddress,now=Date.now();
         const tries=(attempts.get(ip)||[]).filter(x=>now-x<60000);
         check(tries.length<10,'登录尝试过多，请稍后重试',429);
         const user=s.users.find(x=>x.account===String(b.account).toLowerCase()&&!x.disabled);
-        if(!user||user.sso||(!demo||!b.demo)&&!same(user.pw,password(str(b.pw,128),user.pw.split(':')[0]))){
+        const sample=demo&&user?demoAccounts([user])[0]:null;
+        if(!user||user.sso||typeof b.pw!=='string'||!b.pw||b.pw.length>128||
+           !(sample?same(sample.demoPassword,b.pw):same(user.pw,password(b.pw,user.pw.split(':')[0])))){
           attempts.set(ip,[...tries,now]);check(false,'账号或密码错误',401);
         }
         login(user);return json({ok:true});
@@ -209,6 +231,12 @@ export function createServer(env=process.env,options={}){
       }
       const sess=sessions.get(session);
       let u=sess&&sess.exp>Date.now()&&s.users.find(x=>x.id===sess.id&&!x.disabled&&(x.rev||0)===sess.rev);
+      const appMatch=/^\/api\/apps\/([a-f0-9]{16})\/(gallery|web|embed|api|mcp)$/.exec(p);
+      if(appMatch){
+        const snapshot=s;
+        return await serveApp({req,res,json,s:snapshot,u,b,match:appMatch,bearer,env:{...connectors,charge:addLine,
+          record:log=>tx(next=>appendRun(next,log)),complete:(j,params)=>infer(snapshot,j,params,hosts,vault.access)}});
+      }
       const api=p.startsWith('/v1/');
       let key;
       if(api){
@@ -231,7 +259,14 @@ export function createServer(env=process.env,options={}){
       }
       if(!post&&p==='/api/state'){
         const view=visible(withBills(u),u,config);repository.decorate(view);
-        return json({...view,...gatewayView(s,u,usage)});
+        return json({...view,...gatewayView(s,u,usage),...agentView(s,u,connectors),...appsView(s,u)});
+      }
+      if(post&&p==='/api/apps/manage')return json(tx(next=>appAction(next,u,b,connectors)));
+      if(post&&p==='/api/agents/save')return json(tx(next=>saveAgent(next,u,b,connectors)));
+      if(post&&p==='/api/agents/chat'){
+        const snapshot=s;
+        return json(await runAgentChat(snapshot,u,b,{...connectors,charge:addLine,
+          complete:(j,params)=>infer(snapshot,j,params,hosts,vault.access)}));
       }
       if(post&&p==='/api/action'){
         if(b.action==='routeDelete')check(!usage[b.id]?.active,'仍有请求处理中，请稍后删除',409);
@@ -269,7 +304,7 @@ export function createServer(env=process.env,options={}){
         const managed=s.managedTenants.includes(key.tenant);
         const models=managed?s.routes.filter(r=>r.tenant===key.tenant&&r.enabled&&onlineTargets(s,r).length):
           s.jobs.filter(j=>j.tenant===key.tenant&&j.kind==='model'&&(!j.task||j.task==='chat')&&j.status==='running'&&(j.ranks||[j]).every(r=>online(find(s.nodes,r.node))));
-        return json({object:'list',data:models.map(j=>({id:j.name,object:'model',owned_by:'UniGPU-Hub'}))});
+        return json({object:'list',data:models.filter(j=>keyAllows(key,managed?'route':'job',j.id)).map(j=>({id:j.name,object:'model',owned_by:'UniGPU-Hub'}))});
       }
       if(post&&p==='/api/benchmark'){
         const plan=benchPlan(s,u,b),j=find(s.jobs,b.job);
@@ -327,7 +362,7 @@ export function createServer(env=process.env,options={}){
         if(testing||api&&s.managedTenants.includes(key.tenant)){
           if(testing)check(['admin','operator'].includes(u.role),'无权测试网关路由',403);
           route=s.routes.find(r=>testing?r.id===b.route&&inScope(u,r):r.tenant===key.tenant&&r.name===b.model);
-          check(route,'未找到授权的网关路由，请使用虚拟模型名',404);
+          check(route&&(!api||keyAllows(key,'route',route.id)),'未找到授权的网关路由，请使用虚拟模型名',404);
           const stats=usage[route.id]??=gatewayStats();
           try{
             ticket=admit(s,route,stats,{messages,limit,key:key?.id||'test-'+u.id,caller:key?.prefix||u.account});
@@ -336,7 +371,7 @@ export function createServer(env=process.env,options={}){
           j=ticket.j;
           res.setHeader('X-Request-Id',ticket.req.id);
         }else{
-          j=s.jobs.find(x=>x.kind==='model'&&(api?(x.tenant===key.tenant&&x.name===b.model):x.id===b.job));
+          j=s.jobs.find(x=>x.kind==='model'&&(api?(x.tenant===key.tenant&&x.name===b.model&&keyAllows(key,'job',x.id)):x.id===b.job));
           check(j&&(!j.task||j.task==='chat')&&inScope(u,j)&&j.status==='running'&&(j.ranks||[j]).every(r=>online(find(s.nodes,r.node))),'模型服务不可用',404);
         }
         let finalized=false;
@@ -349,13 +384,19 @@ export function createServer(env=process.env,options={}){
         }
         const remote=!demo&&j.external?vault.access(j):null;
         const targetModel=j.external?j.model:j.name;
+        const payload={model:targetModel,messages:messages.map(({role,content})=>({role,content})),max_tokens:limit,temperature};
+        if(api&&j.qwen4&&!j.external&&b.chat_template_kwargs!==undefined){
+          const opts=b.chat_template_kwargs;
+          check(typeof opts?.enable_thinking==='boolean'&&Object.keys(opts).length===1,'仅允许布尔值enable_thinking');
+          payload.chat_template_kwargs={enable_thinking:opts.enable_thinking};
+        }
         const targetSecret=remote?.secret||j.secret;
         const upstreamURL=demo?null:(remote?.url||new URL('/v1/chat/completions',endpoint(s,j,hosts)));
         let data;
         if(b.stream){
           data=await forwardStream({res,demo,secret:targetSecret,alias:route?.name||j.name,start:ticket?.req.time??Date.now(),
             url:upstreamURL,
-            payload:{model:targetModel,messages:messages.map(({role,content})=>({role,content})),max_tokens:limit,temperature}});
+            payload});
         }else if(demo){
           const reply=refs.length?'【演示检索】'+refs[0].content:'【模拟回复】已收到请求，演示模式仅验证调用和计费流程，未执行模型推理。';
           const input=Math.ceil(messages.reduce((a,x)=>a+x.content.length,0)*0.8),output=Math.min(limit,Math.ceil(reply.length*0.8));
@@ -364,7 +405,7 @@ export function createServer(env=process.env,options={}){
           const upstream=upstreamURL;
           try{
             const r=await fetch(upstream,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+targetSecret,'Content-Type':'application/json'},
-              body:JSON.stringify({model:targetModel,messages:messages.map(({role,content})=>({role,content})),stream:false,max_tokens:limit,temperature}),signal:AbortSignal.timeout(180000)});
+              body:JSON.stringify({...payload,stream:false}),signal:AbortSignal.timeout(180000)});
             if(!r.ok)throw Error();data=await r.json();
           }catch{check(false,'推理服务未能完成请求，请检查模型、网络或上下文长度',502)}
           check(typeof data?.choices?.[0]?.message?.content==='string'&&data.usage&&Number.isSafeInteger(data.usage.prompt_tokens)&&Number.isSafeInteger(data.usage.completion_tokens),'上游未返回有效用量，未计费',502);

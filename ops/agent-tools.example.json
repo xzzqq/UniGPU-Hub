@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "mcp",
+    "key": "catalog",
+    "name": "产品目录",
+    "description": "按产品名称查询资料",
+    "tenant": "replace_tenant_id",
+    "url": "https://mcp.example.com/mcp",
+    "tool": "search_catalog",
+    "field": "query",
+    "readOnly": true,
+    "tokenEnv": "UNIGPU_CATALOG_TOKEN"
+  },
+  {
+    "kind": "db",
+    "key": "inventory_lookup",
+    "name": "设备库存",
+    "description": "按设备型号查询库存。检索词仅包含型号，例如L20。",
+    "tenant": "replace_tenant_id",
+    "path": "/srv/agent-data/stock.sqlite",
+    "sql": "SELECT model, available FROM inventory WHERE model = ?"
+  }
+]

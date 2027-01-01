@@ -1,3 +1,4 @@
+import {version,releaseName} from './lib/version.mjs';
 import {pathToFileURL} from 'node:url';
 import {readFileSync,writeFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8').replaceAll('\r\n','\n');
@@ -19,8 +20,10 @@ const offlineEngine=(()=>{
  ${inline(read('lib/repository.mjs'))}
  ${inline(read('lib/parallel.mjs'))}
  ${control}
+ ${inline(read('lib/agents.mjs'))}
+ ${inline(read('lib/apps.mjs'))}
  ${server.slice(server.indexOf('const money='),server.indexOf('async function body('))}
- const cfg={demo:true,offline:true,sso:true,search:true,images:['nginx:alpine'],labImage:'quay.io/jupyter/pytorch-notebook:latest',modelImage:'vllm/vllm-openai:latest'};
+ const cfg={version:${JSON.stringify(version)},demo:true,offline:true,sso:true,search:true,images:['nginx:alpine'],labImage:'quay.io/jupyter/pytorch-notebook:latest',modelImage:'vllm/vllm-openai:latest'};
  const key='unigpu.offline.v4';
  let db=JSON.parse(localStorage.getItem(key)||'null')||seed(true);
  upgradeDemo(db);initGateway(db,true);demoExternals(db);demoEngines(db);demoRepositories(db);db.usage??=demoGatewayUsage(db);
@@ -36,14 +39,32 @@ const offlineEngine=(()=>{
  }
  async function request(path,b={}){
   const u=member();
-  if(path==='info')return {...cfg,sso:false,providers:(db.providers||[]).filter(p=>p.enabled),authenticated:!!u,accounts:db.users.filter(x=>!x.disabled&&!x.sso).map(({account,name,role})=>({account,name,role}))};
+  if(path==='info')return {...cfg,sso:false,providers:(db.providers||[]).filter(p=>p.enabled),authenticated:!!u,accounts:demoAccounts(db.users,true)};
   if(path==='login'){
-   const account=db.users.find(x=>x.account===b.account&&!x.disabled&&!x.sso);check(account,'该账号未启用');
+   const account=db.users.find(x=>x.account===String(b.account).toLowerCase()&&!x.disabled&&!x.sso);
+   check(account&&demoAccounts([account],true)[0].demoPassword===b.pw,'账号或密码错误');
    sessionStorage.uniPrincipal=account.id;event(db,account,'登录演示控制台',account.account);persist(db);return {};
   }
   if(path==='logout'){sessionStorage.removeItem('uniPrincipal');return {}}
   check(u,'请登录');
-  if(path==='state')return structuredClone({...visible(db,u,cfg),...gatewayView(db,u,db.usage)});
+  if(path==='state')return structuredClone({...visible(db,u,cfg),...gatewayView(db,u,db.usage),...agentView(db,u,cfg),...appsView(db,u)});
+  if(path==='apps/manage'){
+   const next=structuredClone(db),r=appAction(next,u,b,cfg);persist(next);return r;
+  }
+  if(path.startsWith('apps/')){
+   const [,key,channel]=path.split('/');
+   check(channel==='gallery','离线版请在应用广场体验对话');
+   try{return await runApplication(db,u,key,channel,b,{...cfg,charge:l=>db.ledger.unshift(l),record:l=>appendRun(db,l)})}
+   finally{persist(db)}
+  }
+  if(path==='agents/save'){
+   const next=structuredClone(db);
+   const result=saveAgent(next,u,b,cfg);persist(next);return result;
+  }
+  if(path==='agents/chat'){
+   const result=await runAgentChat(db,u,b,{...cfg,charge:line=>db.ledger.unshift(line)});
+   persist(db);return result;
+  }
   if(path.startsWith('models/')){
    const next=structuredClone(db);
    const r=simulateRepository(next,u,path.slice(7),b);
@@ -119,6 +140,10 @@ const adapted=client
  .replace('初始密码（至少12位）','演示占位密码（任意12位，不会保存）')
  .replaceAll('演示环境</button>','离线演示</button>');
 const result=read('public/index.html')
+ .replace('<title>UniGPU-Hub','<title>UniGPU-Hub v'+version)
+ .replace('<link rel="stylesheet" href="/center.css">',()=>'<style>'+read('public/center.css')+'</style>')
+ .replace('<link rel="stylesheet" href="/agents.css">',()=>'<style>'+read('public/agents.css')+'</style>')
+ .replace('<link rel="stylesheet" href="/guide.css">',()=>'<style>'+read('public/guide.css')+'</style>')
  .replace('<link rel="stylesheet" href="/topology.css">',()=>'<style>'+read('public/topology.css')+'</style>')
  .replace('<link rel="stylesheet" href="/templates.css">',()=>'<style>'+read('public/templates.css')+'</style>')
  .replace('<link rel="stylesheet" href="/repository.css">',()=>'<style>'+read('public/repository.css')+'</style>')
@@ -128,13 +153,13 @@ const result=read('public/index.html')
  .replace('<link rel="stylesheet" href="/console.css">',()=>'<style>'+read('public/console.css')+'</style>')
  .replace('<link rel="stylesheet" href="/style.css">',()=>'<style>'+read('public/style.css')+'</style>')
  .replace(/<script .+<\/script>\n/,'')
- .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+offline+adapted+'\n</script></body>')
+ .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+read('public/guide.js')+'\n'+read('public/agents.js')+'\n'+read('public/center.js')+'\n'+offline+adapted+'\n</script></body>')
  .replaceAll('/logo.svg',icon);
 if(result.includes('fetch(')||!result.includes('offlineEngine.download'))throw Error('离线构建检查失败');
 export const demoHTML=result;
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const topology=process.argv.includes('--topology');
- const name=topology?'UniGPU-Hub-3D算力拓扑.html':'UniGPU-Hub-0.9.0-离线演示.html';
- const html=topology?result.replace("page=location.hash.slice(1)||'home'","page=location.hash.slice(1)||'topology'"):result;
+ const topology=process.argv.includes('--topology'),agents=process.argv.includes('--agents');
+ const name=releaseName+'-离线演示'+(agents?'-智能体':topology?'-拓扑':'')+'.html';
+ const html=agents||topology?result.replace("page=location.hash.slice(1)||'home'","page=location.hash.slice(1)||'"+(agents?'agents':'topology')+"'"):result;
  writeFileSync(new URL(name,import.meta.url),html);
 }

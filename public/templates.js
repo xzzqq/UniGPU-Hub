@@ -67,7 +67,7 @@ function quickForm(t){
   '<div class="recipeLine">'+integer('节点数','machines',t.machines,1,16)+integer('每机卡数','cards',t.cards,1,64)+'<label>并行策略<select name="parallel"></select></label><label>通信网络<select name="network"></select></label></div>'+
   '<div id="rankSet"></div><div id="netSet" class="recipeLine"></div><div id="planSummary"></div>'+
   '<details class="tuneBox"><summary>启动参数与资源</summary><div class="tuneInner">'+
-  pair(integer('每机CPU（核）','cpu',8,1),integer('每机内存（GB）','ram',32,1))+
+  pair(integer('每机CPU（核）','cpu',8,1),integer('每机内存（GiB）','ram',32,1))+integer('每机共享内存（GiB）','shm',16,1,512)+
   '<div class="recipeLink"><b>引擎参数</b>'+btn('添加参数','recipeKV','plus','link')+'</div><div id="recipeKV"></div>'+
   pricing('chat')+'</div></details>'+
   '<details class="tuneBox"><summary>预览各节点启动配置</summary><pre id="rankPreview"></pre></details>'+
@@ -75,7 +75,7 @@ function quickForm(t){
   note(S.demo?'演示环境不会下载镜像或启动容器。':'确认部署后按节点白名单拉取镜像，拉取失败时检查本地镜像。跨机使用主机网络，请先隔离通信网络并确认端口空闲。'),
   async b=>{
    const data=read();priceCents(b);
-   await change('deploy',{name:b.name,kind:'model',mode:'full',task:'chat',cluster:b.cluster,model:data.model,repositoryId:b.repositoryId,cpu:b.cpu,ram:b.ram,input:b.input,output:b.output,params:data.params,plan:data.plan});
+   await change('deploy',{name:b.name,kind:'model',mode:'full',task:'chat',cluster:b.cluster,model:data.model,repositoryId:b.repositoryId,cpu:b.cpu,ram:b.ram,shm:b.shm,input:b.input,output:b.output,params:data.params,plan:data.plan});
    go('model');
   },'确认部署');
  modal.classList.add('planModal');
@@ -91,7 +91,7 @@ function quickForm(t){
   if(k&&!keys.includes(k))throw Error('参数不适用于当前引擎 · '+k);
   if(area.children.length>=keys.length)throw Error('已达到可选参数数量');
   const used=[...area.querySelectorAll('select')].map(s=>s.value);
-  area.insertAdjacentHTML('beforeend','<div class="paramRow"><select aria-label="参数名">'+options(keys.map(x=>[x,x]),k||keys.find(x=>!used.includes(x)))+'</select><input aria-label="参数值" value="'+esc(v)+'" required maxlength="64">'+ib('close','removeKV','移除参数')+'</div>');
+  area.insertAdjacentHTML('beforeend','<div class="paramRow"><select aria-label="参数名">'+options(keys.map(x=>[x,x]),k||keys.find(x=>!used.includes(x)))+'</select><input aria-label="参数值" value="'+esc(v)+'" required maxlength="256">'+ib('close','removeKV','移除参数')+'</div>');
   area.lastElementChild.querySelector('button').onclick=e=>{e.stopPropagation();e.currentTarget.parentNode.remove();summary()};
  }
  function read(){

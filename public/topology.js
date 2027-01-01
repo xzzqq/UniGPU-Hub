@@ -59,15 +59,66 @@ function fleetInventory(clusters,nodes,jobs,readDevices){
 }
 
 const fleet3D=(()=>{
- const palette={
-  occupied:['已占用','#499fff','平台已分配整卡，包括预留中的卡'],
-  free:['空闲','#38e7b4','未分配且未观测到负载，演示环境按模拟分配统计'],
-  shared:['共享占用','#b594ff','vGPU或MIG已分配，按物理卡去重'],
-  activity:['检测到负载','#ffbc59','无平台分配记录，检测到GPU或显存使用'],
-  offline:['离线','#ff817a','节点离线，暂不可用'],
-  unknown:['未知','#8093a8','等待接入或未采集到完整指标']
- };
- const heat=[['0–24%','#5084d2'],['25–49%','#39b9f2'],['50–74%','#37dbb1'],['75–89%','#ffc054'],['≥90%','#fa8368'],['无数据','#75869a']];
+ // Canvas colors are selected once per theme change, never in the frame loop.
+ let tone,palette,heat;
+ function setTheme(night){
+  if(tone&&tone.night===night)return;
+  const pick=(day,dark)=>night?dark:day;
+  tone={night,
+    plateActive:pick('#0a9782','#71f1e9'),
+    plateEdge:pick('#93bfb9','#4d8caf'),
+    plateShadow:pick('#375c6436','#010711ed'),
+    plateBase:pick('#c7dcde','#020914'),
+    baseCap:pick('#bed8d9','#295069'),
+    baseFront:pick('#b7d1d2','#122d43'),
+    baseSide:pick('#a2c1c5','#0e2335'),
+    baseEdge:pick('#a0c4c2','#4785ad'),
+    surfaceActive:pick('#dcf8f0','#205169'),
+    surface:pick('#ffffff','#1b384f'),
+    surfaceEnd:pick('#eaf4f4','#11273c'),
+    rimFront:pick('#e2f1f0','#0a1828'),
+    rimSide:pick('#c7dfdf','#192d41'),
+    inset:pick('#9fc7c657','#60b9dd2c'),
+    corner:pick('#3eaf9b','#81e7f5'),
+    tick:pick('#4f958e80','#6fc3de70'),
+    wire:pick('#7dbcb49c','#69c6f54d'),
+    port:pick('#369e8e','#70eaf0'),
+    cableActive:pick('#048676','#70f8ed'),
+    cable:pick('#75ada7','#4aa5ba'),
+    empty:pick('#586c7c','#8eb0c4'),
+    serverActive:pick('#008c7a','#e7ffff'),
+    serverEdge:pick('#6e8e9f','#a1c4df'),
+    serverShadow:pick('#38566555','#010911dd'),
+    serverBase:pick('#8ba9b183','#030c18a8'),
+    body:pick('#b6ccd6','#476483'),
+    bodyEdge:pick('#f8fcff','#abcbe3'),
+    front:pick('#e7f0f4','#91adc7'),
+    frontEnd:pick('#7894a5','#1b334b'),
+    side:pick('#a4bfcd','#466786'),
+    sideEnd:pick('#56768a','#152d46'),
+    grille:pick('#456375','#071726'),
+    trim:pick('#edf5fa','#b0cbe0'),
+    bay:pick('#98afbc','#405d77'),
+    vent:pick('#284656','#0b1c2c'),
+    slat:pick('#7693a3','#55718a'),
+    sideVent:pick('#415f73','#192a41'),
+    socket:pick('#536f7e','#091828'),
+    idleFill:pick('#dcf8ef','#084b47'),
+    idleEdge:pick('#f6fffc','#95ffdd'),
+    idleText:pick('#005b51','#a7ffeb'),
+    pin:pick('#559e98b5','#85c9d886')
+  };
+  palette={
+    occupied:['已占用',pick('#4693ee','#499fff'),'平台已分配整卡，包括预留中的卡'],
+    free:['空闲',pick('#19b795','#38e7b4'),'未分配且未观测到负载，演示环境按模拟分配统计'],
+    shared:['共享占用',pick('#a581ed','#b594ff'),'vGPU或MIG已分配，按物理卡去重'],
+    activity:['检测到负载',pick('#f5ac3d','#ffbc59'),'无平台分配记录，检测到GPU或显存使用'],
+    offline:['离线',pick('#ee7169','#ff817a'),'节点离线，暂不可用'],
+    unknown:['未知',pick('#96a5b4','#8093a8'),'等待接入或未采集到完整指标']
+  };
+  heat=night?[['0–24%','#5084d2'],['25–49%','#39b9f2'],['50–74%','#37dbb1'],['75–89%','#ffc054'],['≥90%','#fa8368'],['无数据','#75869a']]:
+   [['0–24%','#a8e4d6'],['25–49%','#52cfb9'],['50–74%','#1eb19d'],['75–89%','#0b887e'],['≥90%','#f59c42'],['无数据','#ced6e2']];
+ }
  const stateName={online:'在线',paused:'暂停调度',offline:'离线',wait:'待接入'};
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const initial=()=>({angle:0,tilt:.68,zoom:1,dx:0,dy:0});
@@ -93,6 +144,7 @@ const fleet3D=(()=>{
   aboveView:'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4'
  });
  function pageView(view){
+  setTheme(dimmed());
   const list=fleetInventory(scoped(S.clusters),scoped(S.nodes),scoped(S.jobs),devices);
   if(!list.some(g=>g.c.id===topCluster))topCluster='';
   const nextKey=JSON.stringify([scope,topCluster,nodeCondition,keyword]);
@@ -125,7 +177,7 @@ const fleet3D=(()=>{
      ${control('large',large?'退出全屏':'全屏查看',large?'reduceView':'expandView')}
     </div>
     <div class="atlasLegend">${legend}<small>${S.demo?'模拟数据':'最近更新'} · ${stamp(lastUpdate).slice(11)}</small></div>
-    <div class="atlasScroll"><div class="atlasStage">
+    <div class="atlasScroll network"><div class="atlasStage">
      ${groups.length?`<canvas tabindex="0" aria-label="3D算力拓扑。拖动旋转，滚轮缩放，按住Shift平移。方向键旋转，数字0复位。"></canvas><div class="atlasLabels"></div><div class="atlasTip" hidden></div>`:blank(list.length?'没有符合筛选条件的节点':'暂无算力资源，请先纳管节点')}
     </div></div>
     <div class="atlasFoot">
@@ -252,14 +304,16 @@ const fleet3D=(()=>{
   const visible=(x,y,r)=>x+r>=0&&x-r<=w&&y+r>=0&&y-r<=h;
   // The floor and the islands share the same camera. Lines indicate logical
   // group membership only. No physical switch or network paths are inferred.
-  const step=48*2**Math.ceil(Math.log2(20/(48*k*st)));
-  const radius=Math.hypot(w,h)/(k*st)*1.4;
-  const dz=-camera.dy/(k*st),dx=-camera.dx/k+.46*ct*dz;
-  const cx=Math.round((ca*dx+sa*dz)/step)*step,cz=Math.round((ca*dz-sa*dx)/step)*step;
-  for(let i=-Math.ceil(radius/step);i<=radius/step;i++){
-   const x=cx+i*step,z=cz+i*step;
-   line([P(x,cz-radius,-13),P(x,cz+radius,-13)],'#83c2ff12',.8);
-   line([P(cx-radius,z,-13),P(cx+radius,z,-13)],'#83c2ff12',.8);
+  if(tone.night){
+   const step=48*2**Math.ceil(Math.log2(20/(48*k*st)));
+   const radius=Math.hypot(w,h)/(k*st)*1.4;
+   const dz=-camera.dy/(k*st),dx=-camera.dx/k+.46*ct*dz;
+   const cx=Math.round((ca*dx+sa*dz)/step)*step,cz=Math.round((ca*dz-sa*dx)/step)*step;
+   for(let i=-Math.ceil(radius/step);i<=radius/step;i++){
+    const x=cx+i*step,z=cz+i*step;
+    line([P(x,cz-radius,-13),P(x,cz+radius,-13)],'#83c2ff12',.8);
+    line([P(cx-radius,z,-13),P(cx+radius,z,-13)],'#83c2ff12',.8);
+   }
   }
   const islands=plan.islands.slice().sort((a,b)=>distance(a.x,a.z)-distance(b.x,b.z));
   for(const plate of islands){
@@ -267,42 +321,42 @@ const fleet3D=(()=>{
    const [px,py]=P(x,z);
    if(!visible(px,py,k*(width+depth)))continue;
    const focused=hover?.g===g;
-   const edge=focused?'#71f1e9':'#4d8caf';
+   const edge=focused?tone.plateActive:tone.plateEdge;
    const corners=face(x,z,-13,width+4,depth+4);
-   ctx.shadowColor='#010711ed';ctx.shadowBlur=18;ctx.shadowOffsetY=8;
-   shape(corners,'#020914');ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetY=0;
-   slab(x,z,-12,width,depth,8,'#295069','#122d43','#0e2335','#4785ad',.85);
-   const platform=slab(x,z,-4,width,depth,5,gradient(P(x,z-depth/2),P(x,z+depth/2),focused?'#205169':'#1b384f','#11273c'),'#0a1828','#192d41',edge,1.1);
+   ctx.shadowColor=tone.plateShadow;ctx.shadowBlur=18;ctx.shadowOffsetY=8;
+   shape(corners,tone.plateBase);ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetY=0;
+   slab(x,z,-12,width,depth,8,tone.baseCap,tone.baseFront,tone.baseSide,tone.baseEdge,.85);
+   const platform=slab(x,z,-4,width,depth,5,gradient(P(x,z-depth/2),P(x,z+depth/2),focused?tone.surfaceActive:tone.surface,tone.surfaceEnd),tone.rimFront,tone.rimSide,edge,1.1);
    hits.push({g,paths:platform});
-   shape(face(x,z,1,width-13,depth-12),null,'#60b9dd2c',1);
+   shape(face(x,z,1,width-13,depth-12),null,tone.inset,1);
    for(const dx of [-1,1])for(const dz of [-1,1]){
     const a=x+dx*(width/2-1),b=z+dz*(depth/2-1);
-    line([P(a-18*dx,b,1),P(a,b,1),P(a,b-18*dz,1)],'#81e7f5',1.6);
+    line([P(a-18*dx,b,1),P(a,b,1),P(a,b-18*dz,1)],tone.corner,1.6);
    }
    if(k>.25){
     for(let j=-1;j<=1;j++){
      const v=z+j*7;
-     line([P(x-width/2+12,v,2),P(x-width/2+18,v,2)],'#6fc3de70',1);
-     line([P(x+width/2-12,v,2),P(x+width/2-18,v,2)],'#6fc3de70',1);
+     line([P(x-width/2+12,v,2),P(x-width/2+18,v,2)],tone.tick,1);
+     line([P(x+width/2-12,v,2),P(x+width/2-18,v,2)],tone.tick,1);
     }
     for(const u of units){
      const r=Math.sign(u.x-x)||1;
      const bus=u.x+r*86;
-     line([P(bus,z-depth/2+10,2),P(bus,u.z,2),P(u.x,u.z,2)],'#69c6f54d',1);
-     shape(face(bus,u.z,2,4,4),'#70eaf0');
+     line([P(bus,z-depth/2+10,2),P(bus,u.z,2),P(u.x,u.z,2)],tone.wire,1);
+     shape(face(bus,u.z,2,4,4),tone.port);
     }
    }
    items.push(...units.map(u=>({...u,g})));
    const near=Math.min(...corners.map(q=>q[1]))-12*k;
    const anchor=[px,near-Math.max(18,29*k)];
    if(k>.5&&!camera.angle){
-    const cable=focused?'#70f8ed':'#4aa5ba';
+    const cable=focused?tone.cableActive:tone.cable;
     line([anchor,[px,near+2*k]],cable,1.25);
     line([[px-10*k,near+2*k],[px+10*k,near+2*k]],cable,2);
    }
    labels.push({el:g.el,x:anchor[0],y:anchor[1],g,priority:2,corners});
    if(!units.length){
-    ctx.fillStyle='#8eb0c4';ctx.font='13px "Microsoft YaHei",sans-serif';ctx.textAlign='center';
+    ctx.fillStyle=tone.empty;ctx.font='13px "Microsoft YaHei",sans-serif';ctx.textAlign='center';
     ctx.fillText('暂无服务器',px,py+4);
    }
   }
@@ -312,15 +366,15 @@ const fleet3D=(()=>{
   for(const {s,x,z,g} of items){
    const d=depth(s),[px,py]=P(x,z);
    if(!visible(px,py,k*(140+d)))continue;
-   const hot=hover?.s===s,lit=hot?'#e7ffff':'#a1c4df';
+   const hot=hover?.s===s,lit=hot?tone.serverActive:tone.serverEdge;
    const faceZ=z+(ca-.46*ct*sa>=0?1:-1)*d/2;
    const edge=(a,y)=>P(x+a,faceZ,y);
    const boxHit=[];
-   ctx.shadowColor='#010911dd';ctx.shadowBlur=9*k;ctx.shadowOffsetY=4*k;
-   shape(face(x,z+3,1,155,d+5),'#030c18a8');
+   ctx.shadowColor=tone.serverShadow;ctx.shadowBlur=9*k;ctx.shadowOffsetY=4*k;
+   shape(face(x,z+3,1,155,d+5),tone.serverBase);
    ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetY=0;
-   boxHit.push(...slab(x,z,3,151,d,30,gradient(P(x,z-30,32),P(x,z+30,32),'#476483','#abcbe3'),
-    gradient(edge(0,33),edge(0,3),'#91adc7','#1b334b'),gradient(edge(0,33),edge(0,3),'#466786','#152d46'),lit,hot?1.8:.8));
+   boxHit.push(...slab(x,z,3,151,d,30,gradient(P(x,z-30,32),P(x,z+30,32),tone.body,tone.bodyEdge),
+    gradient(edge(0,33),edge(0,3),tone.front,tone.frontEnd),gradient(edge(0,33),edge(0,3),tone.side,tone.sideEnd),lit,hot?1.8:.8));
    const bounds=[...face(x,z,40,151,d),...face(x,z,3,151,d)];
    const ymin=Math.min(...bounds.map(p=>p[1])),ymax=Math.max(...bounds.map(p=>p[1]));
    const halfWidth=Math.max(...bounds.map(p=>Math.abs(p[0]-px)));
@@ -329,13 +383,13 @@ const fleet3D=(()=>{
    hits.push({s,g,paths:boxHit,area});
    if(k>.31){
     const strip=(a,b,y,t,fill)=>shape([edge(a,y),edge(b,y),edge(b,y+t),edge(a,y+t)],fill);
-    strip(-73,73,5,24,'#071726');
-    strip(-70,70,30,1,'#b0cbe0');
+    strip(-73,73,5,24,tone.grille);
+    strip(-70,70,30,1,tone.trim);
     for(let i=0;i<7;i++){
      const a=-59+i*17;
-     strip(a,a+15,7,20,'#405d77');
-     strip(a+1,a+14,9,17,'#0b1c2c');
-     for(let j=0;j<5;j++)strip(a+2,a+13,10+j*2.5,1,'#55718a');
+     strip(a,a+15,7,20,tone.bay);
+     strip(a+1,a+14,9,17,tone.vent);
+     for(let j=0;j<5;j++)strip(a+2,a+13,10+j*2.5,1,tone.slat);
      strip(a+2,a+5,23,1.6,s.online?'#69d6df':'#826c76');
     }
     for(const r of [-1,1]){
@@ -347,11 +401,11 @@ const fleet3D=(()=>{
     for(const r of [sa+.46*ct*ca>=0?1:-1]){
      for(let i=0;i<6;i++){
       const q=z-d/2+7+4*i;
-      line([P(x+r*75.5,q,11),P(x+r*75.5,q,20)],'#192a41',1.4*k);
+      line([P(x+r*75.5,q,11),P(x+r*75.5,q,20)],tone.sideVent,1.4*k);
      }
     }
    }
-   shape(face(x,z,33,140,d-8),'#091828','#c5d9ec',.75*k);
+   shape(face(x,z,33,140,d-8),tone.socket,'#c5d9ec',.75*k);
    if(!s.count){
     for(let i=-1;i<=1;i+=2){
      shape(face(x+32*i,z,33,45,43),'#253c52','#516e8b');
@@ -375,7 +429,7 @@ const fleet3D=(()=>{
     const top=gradient(P(a,b-23,y),P(a,b+23,y),color+'aa',color+'dd');
     top.addColorStop(.28,color);top.addColorStop(.68,color+'ed');
     if(k>.42&&!faint){
-     ctx.shadowBlur=selected?16:5;ctx.shadowColor=color+'85';
+     ctx.shadowBlur=selected?12:4;ctx.shadowColor=color+(tone.night?'85':'44');
      shape(face(a,b,33,12.8,46),color+'8c');
      ctx.shadowBlur=0;ctx.shadowColor='transparent';
     }
@@ -384,12 +438,12 @@ const fleet3D=(()=>{
     if(k>.37){
      shape(face(a,b-18,y,10,3),'#ecffffbb');
      for(let j=0;j<3;j++)shape(face(a,b+13+3*j,y,9,1.3),'#081d36a8');
-     if(idle)shape(face(a,b-1,y,9.3,23),'#084b47','#95ffdd',.65);
+     if(idle)shape(face(a,b-1,y,9.3,23),tone.idleFill,tone.idleEdge,.65);
      if(metric==='occupancy'&&['offline','unknown'].includes(card.state))
       for(let j=-1;j<=1;j++)line([P(a-5,b+j*8,y),P(a+5,b-6+j*8,y)],'#1a2947ae',1.75*k);
      if(k>.79&&(idle||card.state==='occupied'||metric!=='occupancy'||card.state==='shared')){
       ctx.font='bold '+clamp(k*11,9,17)+'px "Segoe UI",sans-serif';ctx.textAlign='center';
-      ctx.fillStyle=idle?'#a7ffeb':'#06172b';
+      ctx.fillStyle=idle?tone.idleText:!tone.night&&metric!=='occupancy'&&color===heat[3][1]?'#fff':'#06172b';
       const text=metric==='occupancy'?' '+(card.local??card.index)+' ':card[metric]??'–';
       ctx.fillText(String(text).trim(),mx,my+3,11*k);
      }
@@ -410,7 +464,7 @@ const fleet3D=(()=>{
   const value=v=>v==null?'—':v+'%';
   const jobs=card.peers.map(j=>j.name+(j.pd?(j.slots.indexOf(card.index)<j.pd.prefill?' · Prefill':' · Decode'):j.slice?' · '+j.slice.core+'%算力':''));
   return title+`<p>卡 ${card.local??card.index}　${esc(card.model)}${card.total?' · '+fmt(card.total/1024)+' GB':''}</p>
-   <div style="color:${color}">${name}${jobs.length?' · '+esc(jobs.join('、')):''}</div>
+   <div style="--tone:${color}">${name}${jobs.length?' · '+esc(jobs.join('、')):''}</div>
    ${!jobs.length&&card.state!=='free'?'<small>'+reason+'</small>':''}
    <p>GPU ${value(card.util)}　显存 ${value(card.mem)}　${card.temp==null?'':card.temp+'°C'}</p>`;
  }
@@ -473,7 +527,7 @@ const fleet3D=(()=>{
      if(avoid&&!s){
       const distance=([a,b])=>Math.hypot(a-center,b-cy);
       const pin=l.corners.reduce((a,b)=>distance(a)<distance(b)?a:b);
-      ctx.beginPath();ctx.moveTo(center,cy);ctx.lineTo(...pin);ctx.strokeStyle='#85c9d886';ctx.lineWidth=1;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(center,cy);ctx.lineTo(...pin);ctx.strokeStyle=tone.pin;ctx.lineWidth=1;ctx.stroke();
      }
      placed=true;break;
     }

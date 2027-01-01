@@ -77,7 +77,7 @@ function engineForm(family='vllm',upload=false){
   '<div id="engineTarget"></div>'+
   input('引擎名称','name','','text','maxlength="60"')+
   input(upload?'归档中的镜像名和标签':'仓库地址与版本','image','','text','maxlength="180" autocomplete="off" spellcheck="false"')+
-  '<small id="refHelp"></small>'+
+  '<small id="refHelp"></small><div id="mirrorList"></div>'+
   (upload?'<label class="engineFile">Docker镜像归档（.tar）<input type="file" required accept=".tar"><progress hidden max="100" value="0"></progress><small id="fileStatus">仅支持docker save导出的单标签归档，工作端须核准文件SHA-256。</small></label>':'')+
   '<label id="pdSupport" class="pdSupport"><input type="checkbox" name="supportsPd">镜像已包含SGLang Router与Mooncake，允许PD分离</label>'+
   (S.demo?note('演示模式仅模拟操作，不读取上传文件内容，也不会连接镜像仓库。'):''),
@@ -105,12 +105,20 @@ function engineForm(family='vllm',upload=false){
   const ranked=nodes.map(n=>({n,free:spare(n),maas:row(S.clusters,n.cluster).type==='MaaS'})).sort((a,b)=>b.maas-a.maas||b.free-a.free);
   $('#engineTarget').innerHTML=nodes.length?pick('目标工作节点','node',ranked.map(({n,free})=>[n.id,n.name+' · '+n.model+' · '+(row(S.clusters,n.cluster).name||'未加入集群')+' · 空闲整卡 '+free])):note('当前租户没有可用的'+S.engineCatalog[k].device+'节点。请先接入已启用Docker的新版工作节点。')+link('查看算力节点','engineNodes');
   f.querySelector('[type=submit]').disabled=!nodes.length;
+  const mirrors=()=>{
+   const list=row(S.nodes,el('node')?.value).engineRepos||[];
+   const area=$('#mirrorList');
+   area.innerHTML=upload?'':(list.length?'<label>工作节点批准的镜像仓库<select id="approvedRepo">'+options([['','选择仓库或手动填写'],...list.map(x=>[x,x])])+'</select></label>':note('使用国内ACR或私有镜像库时，在工作节点设置UNIGPU_ENGINE_REPOS，再填写完整地址与标签。'));
+   if($('#approvedRepo'))$('#approvedRepo').onchange=ev=>{if(ev.target.value)el('image').value=ev.target.value+':'+S.engineCatalog[k].tag};
+  };
+  if(el('node'))el('node').onchange=mirrors;
+  mirrors();
  }
  function template(){
   const k=el('family').value,x=S.engineCatalog[k];
   el('name').value=x.name;
   el('image').value=x.repo+':'+x.tag;
-  $('#refHelp').textContent=upload?'填写导出时的完整标签，需与归档一致。':'可替换为指定版本、镜像摘要或工作端已批准的其他仓库。';
+  $('#refHelp').textContent=upload?'填写导出时的完整标签，需与归档一致。':'可使用指定版本或镜像摘要。vLLM镜像会在断网的临时容器内检查版本、CUDA和分词器。';
   $('#pdSupport').hidden=k!=='sglang';el('supportsPd').checked=false;
   targets();
  }
@@ -125,6 +133,7 @@ function engineInfo(id){
   ['引擎版本',esc(engineChoice(e))],['状态',engineState(e)],['工作节点',esc(n.name)+' · '+modelName(n.cluster)],
   ['镜像引用',hash(e.image)],['Docker镜像ID',hash(e.imageId||(S.demo?'模拟镜像':'尚未获取'))],
   ...(e.digest?[['归档SHA-256',hash(e.digest)],['归档大小',fmt(e.bytes/1048576)+' MiB']]:[]),
+  ...(e.family==='vllm'?[['实测版本',esc(e.probe?.version||'未检测')+' · CUDA '+esc(e.probe?.cuda||'—')],['原生Qwen4',probeLabel(e)],['检测信息',esc(e.probe?.error||'实际GPU和模型文件在部署前检测')]]:[]),
   ['适用任务',S.engineCatalog[e.family].tasks.map(t=>kinds[t].name).join('、')+(e.supportsPd?' · 支持PD分离':'')],
   ['引用服务',jobs.length?jobs.map(j=>link(esc(j.name),'jobInfo',j.id)).join(''):'无'],
   ['最近更新',stamp(e.updated)]
@@ -132,6 +141,7 @@ function engineInfo(id){
  (e.digest&&e.status!=='ready'?note('请管理员对照可信源文件核验摘要。在工作端配置UNIGPU_ENGINE_UPLOADS，重启Agent。配置完成后点击重试。'):'')+
  (row(S.clusters,n.cluster).type!=='MaaS'?note('部署模型前，请将工作节点加入MaaS集群。'):'')+
  '<div class="actions cloudBtns">'+(availableEngine(e)?btn('部署模型','engineDeploy','model','primary',id):'')+
+ (e.family==='vllm'&&e.status==='ready'&&!jobs.length&&!S.demo?btn('重新准备并检测','engineRetry','refresh','',id):'')+
  (['approval','failed'].includes(e.status)?btn('重试','engineRetry','refresh','',id):'')+(!jobs.length?btn('移除','engineDelete','','red',id):'')+'</div>');
 }
 Object.assign(extraActions,{

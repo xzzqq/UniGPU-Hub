@@ -14,6 +14,7 @@ const repoTaskField=t=>pick('模型类型','task',Object.keys(kinds).map(k=>[k,k
 const repoName=r=>esc(r.model)+'<small class="sub">'+tenantName(r.tenant)+'</small>';
 const failedCheck=r=>r.status==='failed'&&(r.files?r.files.every(f=>f.digest):r.complete===r.count);
 const repoStatus=r=>{
+ if(r.status==='ready'&&r.activeFile)return '<span class="status warn">正在复核</span>';
  if(failedCheck(r))return '<span class="status bad"><i></i>校验失败</span>';
  const [label,cls]=({ready:['已就绪','ok'],uploading:['待上传','warn'],syncing:['同步中','warn'],failed:['未完成','bad']})[r.status];
  const running=r.status!=='ready';
@@ -50,7 +51,7 @@ function repositoryPage(){
 function afterRepository(){
  clearTimeout(repoPoll);
  if(libraryTab==='scope'&&!scopeCatalog){searchScope(1);return}
- if(libraryTab==='local'&&S.repositories.some(r=>['syncing','uploading'].includes(r.status))&&!S.demo){
+ if(libraryTab==='local'&&S.repositories.some(r=>r.activeFile||['syncing','uploading'].includes(r.status))&&!S.demo){
   repoPoll=setTimeout(async()=>{
    if(!S||page!=='repository'||libraryTab!=='local')return;
    if(modal.open||document.hidden||document.activeElement?.id==='filter'){afterRepository();return}
@@ -214,7 +215,8 @@ async function repoDetail(id){
  const r=await api('models/detail',{id});
  const jobs=repoJobs(id);
  pop('模型版本详情',detail([['模型ID',esc(r.model)],['版本',esc(r.revision)],['租户',tenantName(r.tenant)],['模型类型',repoTask(r.task)],['来源',r.source==='local'?'本地上传':'ModelScope'],['引用服务',jobs.map(j=>link(esc(j.name),'jobInfo',j.id)).join('')||'无']])+
-  (r.error?note(esc(r.error)):'')+(failedCheck(r)&&r.source==='local'?note('所有文件都已接收，模型未通过完整性检查。请核对配置和分片，修正本地目录后移除此版本并重新上传。'):'')+repoFiles(r)+'<div class="actions">'+(r.status==='ready'?btn('部署模型','repoDeploy','model','primary',id):'')+(!jobs.length&&r.status!=='syncing'?btn('移除版本','repoDelete','','red',id):'')+'</div>');
+  (r.profile?note(esc(r.profile.architecture||'通用架构')+' · '+r.profile.shards+'个权重文件 · '+repoSize(r.profile.weightBytes)+(r.verified?' · 已复核 '+stamp(r.verified):' · 入库校验通过')):'')+
+  (r.error?note(esc(r.error)):'')+(failedCheck(r)&&r.source==='local'?note('所有文件都已接收，模型未通过完整性检查。请核对配置和分片，修正本地目录后移除此版本并重新上传。'):'')+repoFiles(r)+'<div class="actions">'+(r.status==='ready'&&!S.demo?btn('复核完整性','repoVerify','refresh','',id):'')+(r.status==='ready'?btn('部署模型','repoDeploy','model','primary',id):'')+(!jobs.length&&r.status!=='syncing'?btn('移除版本','repoDelete','','red',id):'')+'</div>');
  modal.classList.add('repoDialog');
 }
 document.addEventListener('keydown',e=>{
@@ -226,6 +228,7 @@ Object.assign(extraActions,{
  repoManage:()=>{modal.close();libraryTab='local';go('repository')},
  repoDeploy:id=>modelForm('',id),repoDirect:()=>scopeImport(),scopePick:i=>scopeImport(scopeCatalog.models[+i]),
  scopeRefresh:()=>searchScope(scopePage),scopeSearch:()=>searchScope(1),scopeNext:()=>searchScope(scopePage+1),scopePrevious:()=>searchScope(scopePage-1),
+ repoVerify:async id=>{await api('models/verify',{id});await backToStore('已开始逐文件复核，请稍后刷新查看结果')},
  repoRetry:async id=>{await api('models/retry',{id});await backToStore('正在继续同步')},
  repoCancel:async id=>{await api('models/cancel',{id});await backToStore('已停止，已完成文件会保留')},
  repoDelete:id=>pop('移除模型版本',note('将删除管理端的 '+esc(row(S.repositories,id).model)+' 版本 '+esc(row(S.repositories,id).revision)+' 及其文件。已缓存的工作节点副本需另行清理。'),async()=>{await api('models/remove',{id});await backToStore('已移除')},'确认移除'),

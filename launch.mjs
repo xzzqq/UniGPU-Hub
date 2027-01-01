@@ -1,9 +1,10 @@
+import {version} from './lib/version.mjs';
 import {createServer} from './server.mjs';
 import {runEmbedded,localInfo,runAgent} from './agent.mjs';
 import {execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {accessSync,constants,mkdirSync} from 'node:fs';
+import {accessSync,constants,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 
 const args=process.argv.slice(2);
@@ -17,7 +18,7 @@ async function main(){
  if(args.some(x=>!['--demo','--docker','--check','--agent','--no-open','--help'].includes(x))||
     ['--demo','--docker','--check','--agent'].filter(has).length>1)throw Error('参数无效，请使用 --help 查看用法。');
  if(has('--help')){
-   console.log('UniGPU-Hub 0.9.0\nstart.cmd 或 bash start.sh [--demo | --docker | --check | --agent] [--no-open]\n默认启动真实管理端并只读采集已登记的本机。--docker 允许在本机执行容器任务。');
+   console.log('UniGPU-Hub '+version+'\nstart.cmd 或 bash start.sh [--demo | --docker | --check | --agent] [--no-open]\n默认启动真实管理端并只读采集已登记的本机。--docker 允许在本机执行容器任务。');
    return;
  }
  if(has('--agent'))return runAgent();
@@ -32,6 +33,7 @@ async function main(){
    const n=await localInfo(true);
    console.log(n.platform,'\nCPU',n.processor,' /',n.cpu,'逻辑核\n内存',n.totalMiB,'MiB\n加速卡',n.count?n.model+' × '+n.count:'未检测到受支持的显卡');
    console.log('本地Docker',n.runtime?'可用':'未检测到本地引擎，或当前上下文未获准执行');
+   console.log('驱动',n.driver||'未检测到','NVIDIA运行时',n.toolkit?'已注册':'未检测到，请执行镜像自检');
    console.log('管理端运行条件已满足。检查未创建容器。');
    return;
  }
@@ -51,10 +53,18 @@ async function main(){
  server.listen(port,host,()=>{
    const key=server.setupKey();
    const url='http://'+(host.includes(':')?'['+host+']':host)+':'+port+'/'+(key?'#setup='+key:'');
-   console.log('\nUniGPU-Hub 0.9.0  |  '+(mode==='demo'?'演示模式':has('--docker')?'真实管理端 · 允许本机Docker调度':'真实管理端 · 本机只读采集'));
+   console.log('\nUniGPU-Hub '+version+'  |  '+(mode==='demo'?'演示模式':has('--docker')?'真实管理端 · 允许本机Docker调度':'真实管理端 · 本机只读采集'));
    console.log('数据库',resolve(dir,mode+'.sqlite'));
    if(key)console.log('首次配置链接仅限本次启动使用，请勿转发。请在本机或通过SSH隧道打开。');
-   console.log(url+'\n保持此窗口运行，按 Ctrl+C 停止服务。');
+   if(process.env.UNIGPU_PRIVATE_SETUP==='1'){
+     const file=resolve(dir,'setup.url');
+     rmSync(file,{force:true});
+     if(key){
+       writeFileSync(file,url+'\n',{mode:0o600,flag:'wx'});
+       const timer=setInterval(()=>{if(!server.setupKey()){rmSync(file,{force:true});clearInterval(timer)}},1500);
+       timer.unref();
+     }
+   }else console.log(url+'\n保持此窗口运行，按 Ctrl+C 停止服务。');
    if(process.platform==='win32'&&!has('--no-open')&&host==='127.0.0.1'){
      execFile('rundll32.exe',['url.dll,FileProtocolHandler',url],{windowsHide:true},err=>{
        if(err)console.log('请手动打开上方地址。');

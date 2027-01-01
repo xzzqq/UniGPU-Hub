@@ -19,9 +19,9 @@ const pairs=rows=>rows.map(x=>[x.id,x.name]);
 const blank=(msg='暂无记录')=>`<div class="empty">${icon('db',28)}${esc(msg)}</div>`;
 const table=(heads,rows,empty)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table>${rows.length?'':blank(empty)}</div>`;
 const panel=(title,main,right='',cls='')=>`<section class="panel ${cls}">${title?`<div class="paneltop"><h2>${title}</h2>${right}</div>`:''}${main}</section>`;
-const pages={home:'算力概览',nodes:'算力节点',clusters:'集群管理',topology:'算力拓扑',templates:'推理模板',repository:'模型仓库',model:'模型服务',engines:'推理引擎',play:'试验场',bench:'压测评估',lab:'容器实例',app:'应用部署',books:'知识库',gateway:'AI网关',external:'外部模型',bill:'用量与账单',keys:'API密钥',org:'组织与用户',audit:'审计日志',settings:'系统设置'};
-const groups=[['',['home']],['算力资源',['nodes','clusters','topology']],['服务与应用',['repository','templates','model','engines','play','bench','lab','app','books']],['运营管理',['gateway','external','keys','bill']],['系统管理',['org','audit','settings']]];
-const glyph={templates:'templates',nodes:'node',clusters:'cluster',books:'book',keys:'key'};
+const pages={home:'算力概览',nodes:'算力节点',clusters:'集群管理',topology:'算力拓扑',templates:'推理模板',repository:'模型仓库',model:'模型服务',engines:'推理引擎',play:'试验场',bench:'压测评估',lab:'容器实例',app:'应用部署',books:'知识库',agents:'智能体管理',workflow:'工作流编排',skills:'Skills管理',mcpTools:'MCP工具管理',sources:'数据源管理',gallery:'应用广场',myApps:'我的应用',releases:'发布管理',appLogs:'运行日志',appUsage:'用量统计',gateway:'AI网关',external:'外部模型',bill:'用量与账单',keys:'API密钥',org:'组织与用户',audit:'审计日志',settings:'系统设置'};
+const groups=[['',['home']],['算力资源',['nodes','clusters','topology']],['服务与应用',['repository','templates','model','engines','play','bench','lab','app','books']],['智能体开发',['agents','workflow','skills','mcpTools','sources']],['应用中心',['gallery','myApps','releases','appLogs','appUsage']],['运营管理',['gateway','external','keys','bill']],['系统管理',['org','audit','settings']]];
+const glyph={workflow:'cluster',skills:'agentSkills',mcpTools:'agentMcp',sources:'db',gallery:'app',myApps:'agents',releases:'upload',appLogs:'audit',appUsage:'bill',templates:'templates',nodes:'node',clusters:'cluster',books:'book',keys:'key'};
 let S,info,scope='',page='home',range=24,billFilter={},pageIndex=1,orgTab='',keyword='',facet='',bookId='',lastUpdate,hideTimer,delay,refreshing=false;
 const admin=()=>S.me.role==='admin',manage=()=>['admin','operator'].includes(S.me.role);
 const scoped=rows=>rows.filter(x=>!scope||x.tenant===scope);
@@ -40,20 +40,41 @@ async function api(path,body){
  return data;
 }
 async function showLogin(){
+ agentStudio.reset();taskGuide.reset();
  fleet3D.unmount();
  info=await api('info');
  app.innerHTML=loginScreen(info);
-  $('#login').onsubmit=async e=>{e.preventDefault();try{await api('login',{...Object.fromEntries(new FormData(e.target)),demo:info.demo});await init()}catch(err){$('.error').textContent=err.message}};
+ const form=$('#login'),error=form.querySelector('.error'),submit=form.querySelector('[type=submit]');
+ const buttons=form.querySelectorAll('[data-sample]');
+ const select=selected=>{
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button===selected));
+  error.textContent='';
+ };
+ for(const button of buttons)button.onclick=()=>{
+  const sample=info.accounts.find(a=>a.account===button.dataset.sample);
+  if(!info.demo||!sample)return;
+  form.elements.account.value=sample.account;
+  form.elements.pw.value=sample.demoPassword;
+  select(button);
+ };
+ form.oninput=()=>select(null);
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  if(submit.disabled)return;
+  submit.disabled=true;
+  try{
+   await api('login',{account:form.elements.account.value.trim(),pw:form.elements.pw.value});
+   await init();
+  }catch(err){error.textContent=err.message}
+  finally{submit.disabled=false}
+ };
 }
 async function init(){
  try{
   info=await api('info');
   if(!info.authenticated)return showLogin();
-  try{S=await api('state')}catch(err){
-   if(!info.demo||sessionStorage.signedOut)return showLogin();
-   await api('login',{account:'admin',demo:true});S=await api('state');
-  }
-  fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
+  try{S=await api('state')}catch{return showLogin()}
+  agentStudio.reset();taskGuide.reset();fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
  }catch(e){app.innerHTML='<div class="empty">'+esc(e.message)+' '+btn('重新连接','retry')+'</div>'}
 }
 function navigate(){
@@ -68,34 +89,56 @@ async function reload(redraw=true){
  const data=await api('state');if(!S)return;S=data;lastUpdate=Date.now();
  if(redraw)render();
 }
+// The sidebar owns its scroll position. Keep it mounted while the workspace changes.
+function renderSidebar(){
+ let nav=$('#sideNav');
+ const first=!nav||nav.dataset.role!==S.me.role;
+ if(first){
+  const links=groups.map(([name,ids])=>{
+   const list=ids.filter(allowed);if(!list.length)return '';
+   return `<div class="navgroup">${name?'<h4>'+name+'</h4>':''}${list.map(k=>`<a href="#${k}" title="${pages[k]}">${icon(glyph[k]||k,18)}<span>${pages[k]}</span></a>`).join('')}</div>`;
+  }).join('');
+  app.innerHTML=`<div class="shade" data-do="toggle"></div><aside>
+   <a class="brand" href="#${Object.keys(pages).find(allowed)}"><img src="/logo.svg" alt="" width="35"><span>UniGPU-Hub</span></a>
+   <nav id="sideNav" aria-label="主导航">${links}</nav>
+   <div class="navbottom">${btn('使用指南','help','help','navhelp')}<span>v${esc(info.version)}</span></div></aside>
+   <div class="work"></div><div id="taskGuide"></div>`;
+  nav=$('#sideNav');
+  nav.dataset.role=S.me.role;
+ }
+ const previous=nav.querySelector('.selected'),current=nav.querySelector('a[href="#'+page+'"]');
+ if(previous!==current){
+  previous?.classList.remove('selected');previous?.removeAttribute('aria-current');
+  current?.classList.add('selected');current?.setAttribute('aria-current','page');
+ }
+ // Reveal deep links once on entry. Normal navigation must not reposition the menu.
+ if(first&&!isMobile())current?.scrollIntoView({block:'nearest'});
+}
 function render(){
- const nav=groups.map(([name,ids])=>{
- const list=ids.filter(allowed);if(!list.length)return '';
- return `<div class="navgroup">${name?'<h4>'+name+'</h4>':''}${list.map(k=>`<a href="#${k}" title="${pages[k]}" class="${page===k?'selected':''}">${icon(glyph[k]||k,18)}<span>${pages[k]}</span></a>`).join('')}</div>`}).join('');
+ renderSidebar();
  const alerts=scoped(S.nodes).filter(x=>!x.online).length+scoped(S.jobs).filter(x=>x.status==='failed').length;
- app.innerHTML=`<div class="shade" data-do="toggle"></div><aside>
- <a class="brand" href="#${Object.keys(pages).find(allowed)}"><img src="/logo.svg" alt="" width="35"><span>UniGPU-Hub</span></a>
- <nav>${nav}</nav>
- <div class="navbottom">${btn('使用指南','help','help','navhelp')}<span>v0.9.0</span></div></aside>
- <div class="work"><header><div class="crumb">${ib(isMobile()?'menu':'collapse','toggle','展开或收起导航')}<i></i><span>${groups.find(x=>x[1].includes(page))[0]||'控制台'}</span>${icon('right',13)}<b>${pages[page]}</b></div>
+ $('#app>.work').innerHTML=`<header><div class="crumb">${ib(isMobile()?'menu':'collapse','toggle','展开或收起导航')}<i></i><span>${groups.find(x=>x[1].includes(page))[0]||'控制台'}</span>${icon('right',13)}<b>${pages[page]}</b></div>
  <div class="tools">${S.demo?'<button class="demo" data-do="mode"><i></i>演示环境</button>':''}
  <button class="qsearch" data-do="search">${icon('search',16)}<span>搜索节点、服务或应用</span><kbd>Ctrl K</kbd></button>
  ${ib(dimmed()?'sun':'moon','theme',dimmed()?'切换浅色模式':'切换深色模式')}<div class="alerts">${ib('bell','alerts','消息通知')}${alerts?'<em></em>':''}</div><i></i>
  <button class="profile" data-do="profile"><strong>${esc(admin()?'管':S.me.name[0])}</strong><span>${esc(S.me.name)}</span>${icon('down',15)}</button></div></header>
- <main><div id="heading"></div><div id="content"></div></main></div>`;
+ <main><div id="heading"></div><div id="content"></div></main>`;
  renderContent();
 }
 function renderContent(){
  fleet3D.unmount();
- const actions={templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?['新建部门','dept']:admin()?['创建租户','tenant']:null};
+ const actions={skills:['新建技能','centerSkill'],myApps:['新建智能体','centerNew'],agents:['新建智能体','agentNew'],templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?['新建部门','dept']:admin()?['创建租户','tenant']:null};
  const act=actions[page],showScope=S.tenants.length>1&&!['org','settings','audit','play'].includes(page)&&!bookId;
  app.dataset.section=page;
  const book=bookId?row(S.books,bookId):null;
  $('#heading').innerHTML=`<div class="headingLeft">${bookId?ib('back','backBooks','返回知识库'):''}<h1>${bookId?esc(book.name):pages[page]}</h1>${page==='home'?`<small class="ago">${icon("clock",13)} ${stamp(lastUpdate).slice(11)} 更新</small>`:''}</div>
  <div class="actions">${page==='templates'?btn('自定义部署','quickCustom','model'):page==='repository'?btn('按ID同步','repoDirect','download'):page==='engines'?btn('上传镜像','engineUpload','upload'):page==='external'?btn('AI网关','cloudGateway','gateway'):page==='gateway'?(manage()?btn('外部模型','go','external','','external'):'')+btn('接入指南','routeGuide','guide'):page==='model'?(manage()?btn('推理模板','go','engines','','templates')+btn('模型仓库','go','repository','','repository')+btn('推理引擎','go','engines','','engines'):'')+btn('试验场','go','play','','play'):page==='nodes'?btn('算力拓扑','go','topology','','topology'):page==='play'?btn('新建会话','freshPlay','plus')+playTenant():''}${showScope?`<select id="scope" aria-label="租户">${options([['','全部租户'],...pairs(S.tenants)],scope)}</select>`:''}${ib('refresh','refresh','刷新数据')}${act?btn(act[0],act[1],page==='bill'?'download':'plus','primary'):''}</div>`;
- $('#content').innerHTML=({home:hubOverview,templates:templatePage,repository:repositoryPage,engines:enginesPage,external:externalPage,bench:benchPage,gateway:gatewayPage,topology:topologyPage,play:playPage,nodes:nodePage,clusters:clusterPage,model:jobsPage,lab:jobsPage,app:appPage,books:booksPage,bill:billPage,org:orgPage,audit:auditPage,keys:keysPage,settings:settingsPage})[page]();
+ $('#content').innerHTML=({home:hubOverview,templates:templatePage,repository:repositoryPage,engines:enginesPage,external:externalPage,bench:benchPage,gateway:gatewayPage,topology:topologyPage,play:playPage,nodes:nodePage,clusters:clusterPage,model:jobsPage,lab:jobsPage,app:appPage,books:booksPage,agents:agentStudio.page,...appCenter.pages,bill:billPage,org:orgPage,audit:auditPage,keys:keysPage,settings:settingsPage})[page]();
  if(page==='topology'&&mapType==='fleet')fleet3D.mount();
+ if(page==='agents')agentStudio.mount();
+ if(appCenter.pages[page])appCenter.mount();
  if(page==='repository')afterRepository();if(page==='home')chartHover();if(page==='play')afterPlay();
+ taskGuide.draw();
 }
 const colors=['#00a58e','#596fe5','#80c3ed','#eea447','#9971d9','#ef7c7e','#607790'];
 function curve(arr,w,h,top=0){
@@ -245,7 +288,7 @@ function billPage(){
 }
 function keysPage(){
  return panel('访问密钥',`<p class="explain">OpenAI兼容地址　<code>${esc(location.origin)}/v1</code>　${link('查看调用示例','example')}</p>`+
- table(['名称','密钥前缀','租户','创建时间','操作'],scoped(S.keys).map(k=>[esc(k.name),esc(k.prefix)+'••••••',tenantName(k.tenant),stamp(k.created),link('撤销','revoke',k.id,'red')]),'暂无密钥，创建后仅显示一次完整内容'));
+ table(['名称','密钥前缀','租户','授权范围','创建时间','操作'],scoped(S.keys).map(k=>[esc(k.name),esc(k.prefix)+'••••••',tenantName(k.tenant),k.grants?(k.grants.type==='route'?'路由 · ':'服务 · ')+k.grants.ids.map(id=>esc(row(k.grants.type==='route'?S.routes:S.jobs,id).name||'已失效')).join('、'):'全部模型',stamp(k.created),link('撤销','revoke',k.id,'red')]),'暂无密钥，创建后仅显示一次完整内容'));
 }
 function orgPage(){
  const tabs=[['tenants','租户管理'],['depts','部门管理'],...(['security','admin'].includes(S.me.role)?[['users','用户管理']]:[])];
@@ -259,7 +302,7 @@ function auditPage(){
 }
 const detail=items=>`<dl>${items.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 function settingsPage(){
- return providerPanel()+`<div class="bookgrid">${panel('运行环境',detail([['版本','UniGPU-Hub v0.9.0'],['运行模式',S.demo?'本机演示 · 模拟工作负载':'实际接入 · Agent上报'],['管理端',esc(location.origin)],['部署方式','管理端与Agent可同机或分离运行'],['企业单点登录',S.demo?'模拟认证配置':S.sso?'已启用可信身份代理':'未配置'],['计费口径','对话和向量化按词元计费，图片、视频和重排按次计费'],['接入文档',link('查看使用指南','help')]]))}
+ return providerPanel()+`<div class="bookgrid">${panel('运行环境',detail([['版本','UniGPU-Hub v'+esc(info.version)],['运行模式',S.demo?'本机演示 · 模拟工作负载':'实际接入 · Agent上报'],['管理端',esc(location.origin)],['部署方式','管理端与Agent可同机或分离运行'],['企业单点登录',S.demo?'模拟认证配置':S.sso?'已启用可信身份代理':'未配置'],['计费口径','对话和向量化按词元计费，图片、视频和重排按次计费'],['接入文档',link('查看使用指南','help')]]))}
  ${panel('账户与权限',detail([['当前账号',esc(S.me.account)],['身份',esc(S.roles[S.me.role])],['租户',tenantName(S.me.tenant)],['系统管理员','维护资源、租户及配额'],['安全管理员','创建账号、分配角色、配置单点登录'],['审计管理员','查阅操作日志，无资源变更权限'],['账户操作',(S.me.sso?'':link('修改密码','password'))+link('退出登录','logout','', 'red')]]))}</div>`;
 }
 const input=(label,name,val='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(val)}" required ${extra}></label>`;
@@ -271,15 +314,20 @@ const integer=(label,k,val,min=0,max=100000)=>input(label,k,val,'number',`min="$
 const priceFields=(j={input:200,output:800})=>pair(...['input','output'].map((k,i)=>input((i?'输出':'输入')+'单价（元/百万词元）',k,j[k]/100,'number','min="0" max="10000" step="0.01"')));
 const priceCents=b=>{for(const k of ['input','output','rate'])if(k in b)b[k]=Math.round(+b[k]*100)};
 function pop(title,content,submit,confirm='确定',wide=false){
- modal.className=wide?'wide':'';
- modal.innerHTML=`<div class="modalhead"><h2>${esc(title)}</h2>${ib('close','close','关闭')}</div><form id="form"><div class="modalbody">${content}<div class="error" role="alert"></div></div>${submit?`<div class="modalfoot">${btn('取消','close')}<button class="btn primary" type="submit">${confirm}</button></div>`:''}</form>`;
+ modal.className=wide?'drawer wide':'drawer';
+ const section=groups.find(([,ids])=>ids.includes(page))?.[0];
+ modal.innerHTML=`<div class="modalhead"><span class="drawerIcon">${icon(glyph[page]||page,21)}</span><div class="drawerHeading"><small>${esc(section||'控制台')} ${icon('right',12)} ${esc(pages[page])}</small><h2 id="drawerTitle" tabindex="-1" autofocus>${esc(title)}</h2></div>${ib('close','close','关闭')}</div><form id="form"><div class="modalbody">${taskGuide.hint(title)}${content}<div class="error" role="alert"></div></div>${submit?`<div class="modalfoot">${btn('取消','close')}<button class="btn primary" type="submit">${confirm}</button></div>`:''}</form>`;
  if(!modal.open)modal.showModal();
+ else $('#drawerTitle').focus({preventScroll:true});
  const f=$('#form');
  f.onsubmit=async e=>{
   e.preventDefault();if(!submit)return;
   const el=f.querySelector('[type="submit"]');el.disabled=true;
   try{await submit(Object.fromEntries(new FormData(f)),f)}
-  catch(err){f.querySelector('.error').textContent=err.message}
+  catch(err){
+   const error=f.querySelector('.error');error.textContent=err.message;
+   if(modal.open&&f.isConnected)error.scrollIntoView({block:'nearest'});
+  }
   finally{el.disabled=false}
  };
  return f;
@@ -297,6 +345,7 @@ async function change(action,values={}){
  const r=await api('action',{...values,action});
  if(action==='password'){modal.close();await logout();return}
  if(action==='deleteBook')bookId='';
+ taskGuide.submitted(action,values,r);
  modal.close();await reload();
  if(r.secret)secretBox(action,r);else toast('操作成功');
 }
@@ -309,11 +358,23 @@ function basic(action,id=''){
   price:['修改计费单价',pricing(j.task||'chat',j)+note('新单价只对之后发起的调用生效。')],
   password:['修改密码',input('新密码（至少12位）','pw','','password','minlength="12" maxlength="128" autocomplete="new-password"')+note('修改成功后需重新登录。')],
   book:['新建知识库',tenantField()+input('知识库名称','name')+'<label>描述<textarea name="desc" maxlength="180"></textarea></label>'],
-  key:['创建API密钥',tenantField()+input('密钥名称','name')+note('已启用网关的租户通过虚拟模型名访问对话服务。密钥仅在创建时显示。')],
+  key:['创建API密钥',tenantField()+input('密钥名称','name')+pick('模型授权','access',[['limited','指定模型（推荐）'],['all','全部模型（含后续新增）']])+'<div id="keyScope"></div>'+note('已启用网关的租户通过虚拟模型名访问对话服务。密钥仅在创建时显示。')],
   doc:['添加文档','<label>读取本地文件（可选）<input type="file" accept=".txt,.md" id="upload"></label>'+input('文档名称','name')+'<label>文档正文<textarea name="content" rows="8" required maxlength="240000" placeholder="粘贴文本，或从本地读取UTF-8格式的TXT、Markdown文件"></textarea></label>']
  };
  const [title,fields]=forms[action];
- const f=pop(title,fields,b=>{priceCents(b);return change(action,{...b,id,book:bookId})});
+ const f=pop(title,fields,b=>{priceCents(b);
+   if(action==='key'&&b.access==='limited')b.grants=[...f.querySelectorAll('#keyScope input:checked')].map(el=>el.value);
+   return change(action,{...b,id,book:bookId})});
+  if(action==='key'){
+   const drawGrants=()=>{
+    const t=f.elements.tenant.value,routed=S.managedTenants.includes(t);
+    const list=(routed?S.routes.filter(r=>r.enabled):S.jobs.filter(j=>j.kind==='model'&&(!j.task||j.task==='chat'))).filter(x=>x.tenant===t);
+    $('#keyScope').innerHTML=f.elements.access.value==='all'?note('当前租户后续新增的模型也将可用。'):
+     note(routed?'选择允许访问的虚拟路由。删除路由后授权失效。':'选择允许访问的服务。启用网关后须重新签发路由密钥。')+
+     (list.map(x=>'<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" value="'+esc(x.id)+'">'+esc(x.name)+'</label>').join('')||note('没有可授权的模型，请先部署服务或启用路由。'));
+   };
+   f.elements.tenant.onchange=f.elements.access.onchange=drawGrants;drawGrants();
+  }
  if(action==='doc')$('#upload').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
   if(file.size>1000000)return f.querySelector('.error').textContent='文件过大，请使用1MB以内的纯文本';
@@ -321,9 +382,16 @@ function basic(action,id=''){
  };
 }
 function nodeForm(){
- pop('纳管节点',tenantField()+pair(input('节点名称','name'),pick('接入方式','kind',[['Docker','Docker容器节点'],['工作站','GPU工作站'],['Kubernetes','Kubernetes集群（只读）']]))+
- (S.demo?input('IP地址或主机名','host','','text','placeholder="例如 10.10.1.28"')+pair(input('加速卡型号','model','NVIDIA H800'),integer('卡数','count',8))+pair(integer('CPU核数','cpu',128,1),integer('内存（GB）','ram',1024,1))+integer('单卡显存（GB）','vram',80)+note('当前为演示环境，仅登记模拟节点。真实接入请用live模式启动管理端。'):note('提交后生成专属接入命令，工作端上线后自动采集配置。Kubernetes仅采集资源清单，不下发任务。')),
- b=>change('node',b),S.demo?'确认纳管':'生成接入命令');
+ const access=pick('接入方式','kind',[['Docker','Docker容器节点'],['工作站','GPU工作站'],['Kubernetes','Kubernetes集群（只读）']]);
+ const group=(title,fields)=>'<section class="drawerGroup"><h3>'+title+'</h3>'+fields+'</section>';
+ const basic=group('节点信息',tenantField()+pair(input('节点名称','name','','text','placeholder="例如 gpu-node-01"'),access)+
+  (S.demo?input('IP地址或主机名','host','','text','placeholder="例如 10.10.1.28"'):''));
+ const hardware=S.demo?group('硬件配置',
+  pair(input('加速卡型号','model','NVIDIA H800'),integer('卡数','count',8))+
+  pair(integer('CPU核数','cpu',128,1),integer('内存（GB）','ram',1024,1))+
+  integer('单卡显存（GB）','vram',80)):'';
+ const hint=S.demo?'当前为演示环境，仅登记模拟节点。真实接入请用live模式启动管理端。':'提交后生成专属接入命令，工作端上线后自动采集配置。Kubernetes仅采集资源清单，不下发任务。';
+ pop('纳管节点',basic+hardware+note(hint),b=>change('node',b),S.demo?'确认纳管':'生成接入命令');
 }
 function clusterForm(id){
  const c=row(S.clusters,id);
@@ -375,7 +443,7 @@ function userForm(){
 }
 function nodeSettings(id){
  const n=row(S.nodes,id);
- pop(n.name,detail([['所属租户',tenantName(n.tenant)],['集群',modelName(n.cluster)],['接入类型',esc(n.kind)],['主机',esc(n.host)],['加速卡',n.count?esc(n.model)+' × '+n.count:'未检测到支持的加速卡'],['单卡显存',n.vram?n.vram+'GB':'—'],['CPU / 内存',n.cpu?n.cpu+'核 / '+(n.totalMiB?fmt(n.totalMiB/1024):n.ram)+'GiB':'—'],...(n.local?[['本机系统',esc(n.platform||'—')],['处理器',esc(n.processor||'—')],['CPU利用率',n.online?statNum(n.cpuUsage,'%'):'—']]:[]),['GPU利用率',n.online?statNum(n.util,'%'):'—'],['显存使用率',n.online?statNum(n.mem,'%'):'—'],['最近心跳',n.sim?'模拟节点':n.seen?stamp(n.seen):'尚未连接'],['调度能力',n.kind==='Kubernetes'?'只读':n.sim?'模拟调度':n.local&&!n.execution?'只读采集，需要调度时使用 --docker 启动':n.runtime?n.nvidia?(n.cards?.some(c=>c.mig)?'NVIDIA分区及非MIG整卡、CPU':'NVIDIA整卡与CPU'):'CPU容器':'Docker不可用']])+
+ pop(n.name,detail([['所属租户',tenantName(n.tenant)],['集群',modelName(n.cluster)],['接入类型',esc(n.kind)],['主机',esc(n.host)],['加速卡',n.count?esc(n.model)+' × '+n.count:'未检测到支持的加速卡'],...(!n.sim&&n.kind!=='Kubernetes'?[['NVIDIA驱动',esc(n.driver||'未检测到')],['Docker服务',n.runtime?'已连接':'不可用或只读'],['NVIDIA运行时',n.toolkit?'已注册':'未检测到，需执行GPU容器自检']]:[]),['单卡显存',n.vram?n.vram+'GB':'—'],['CPU / 内存',n.cpu?n.cpu+'核 / '+(n.totalMiB?fmt(n.totalMiB/1024):n.ram)+'GiB':'—'],...(n.local?[['本机系统',esc(n.platform||'—')],['处理器',esc(n.processor||'—')],['CPU利用率',n.online?statNum(n.cpuUsage,'%'):'—']]:[]),['GPU利用率',n.online?statNum(n.util,'%'):'—'],['显存使用率',n.online?statNum(n.mem,'%'):'—'],['最近心跳',n.sim?'模拟节点':n.seen?stamp(n.seen):'尚未连接'],['调度能力',n.kind==='Kubernetes'?'只读':n.sim?'模拟调度':n.local&&!n.execution?'只读采集，需要调度时使用 --docker 启动':n.runtime?n.nvidia?(n.cards?.some(c=>c.mig)?'NVIDIA分区及非MIG整卡、CPU':'NVIDIA整卡与CPU'):'CPU容器':'Docker不可用']])+
  (n.members?table(['成员节点','加速卡','数量','状态'],n.members.map(m=>[esc(m.host),esc(m.model),m.count,status(m.ready?'ready':'offline')])):'')+
  (admin()&&!n.local?`<div class="actions">${!S.demo?btn('轮换接入凭据','rotate','','',id):''}${btn('移除节点','removeNode','','red',id)}</div>`:''));
 }
@@ -387,6 +455,7 @@ function clusterInfo(id){
 function jobInfo(id){
  const j=row(S.jobs,id);
  pop(j.name,detail([['租户',tenantName(j.tenant)],['集群',modelName(j.cluster)],[j.ranks?.length>1?'主节点':'工作节点',esc(row(S.nodes,j.node).name)],['状态',status(j.status)],['容器镜像',esc(j.image)],...deploymentDetails(j),...(j.model?[['模型',esc(j.model)],['类型',kinds[j.task||'chat'].name],['计费单价',priceText(j)]]:[]),['资源',gpuText(j)+' · '+(j.ranks?.length>1?'每机':'')+j.cpu+'核 · '+j.ram+'GB'],[j.ranks?.length>1?'主节点设备编号':'设备编号',j.status!=='stopped'&&j.slots.length?j.slots.join(', '):'—'],['容器端口',j.port],['创建时间',stamp(j.created)]])+
+ (manage()&&!S.demo&&j.kind==='model'?'<section id="runtimePanel" data-job="'+esc(id)+'">'+runtimeView(j,S.nodes)+'</section>':'')+
  (j.error?note(esc(j.error)):'')+(S.demo?note('模拟工作负载，未启动真实容器。'):'')+'<div class="actions">'+jobActions(j).replace(/^<button[^>]*>详情<\/button>/,'')+(manage()&&j.kind==='model'?link('修改单价','price',id):'')+'</div>');
 }
 function billInfo(id){
@@ -466,7 +535,7 @@ async function act(a,id){
  '<div class="actions">'+btn('账户设置','go','settings','','settings')+btn('退出登录','logout','log','red')+'</div>');break;
  case 'logout':return logout();
  case 'sso':await api('sso',{});return init();
- case 'switch':await api('login',{account:id,demo:true});modal.close();history.replaceState(null,'','/');return init();
+ case 'switch':await api('login',{account:id,pw:info.accounts.find(a=>a.account===id)?.demoPassword});modal.close();history.replaceState(null,'','/');return init();
  case 'mode':pop('本机演示环境',note('本环境使用独立的演示数据库。资源、趋势、推理回复与用量均为示例。新增记录会保存在本机，切换至live模式后不会带入真实环境。')+btn('查看使用指南','help','help'));break;
  case 'alerts':pop('资源通知',scoped(S.nodes).filter(n=>!n.online).map(n=>btn(tag(n.seen||n.sim?'节点离线':'尚未接入','orange')+esc(n.name),'nodeInfo','','result',n.id)).join('')+scoped(S.jobs).filter(j=>j.status==='failed').map(j=>btn(tag('部署失败','orange')+esc(j.name),'jobInfo','','result',j.id)).join('')||blank('当前没有资源告警'));break;
  case 'help':help();break;
@@ -485,6 +554,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
+ if(t.id==='scope'&&agentStudio.switchScope(t))return;
  if(t.id==='scope'){scope=t.value;if(scope&&scope!==studio?.tenant)resetLab(studio?.type);topCluster='';pageIndex=1;facet='';billFilter={};render()}
  if(t.id==='facet'){pageIndex=1;facet=t.value;renderContent()}
  if(t.dataset.bound){billFilter[t.dataset.bound]=t.value;pageIndex=1;renderContent()}
@@ -496,7 +566,14 @@ document.addEventListener('input',e=>{
  }
 });
 document.addEventListener('keydown',e=>{if(S&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();globalSearch()}});
-modal.addEventListener('click',e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)modal.close()});
+// Only dismiss on a complete backdrop click, not when dragging out of a field.
+let onBackdrop=false;
+const outsideDrawer=e=>e.target===modal&&e.clientX<modal.getBoundingClientRect().left;
+modal.addEventListener('pointerdown',e=>{onBackdrop=outsideDrawer(e)});
+modal.addEventListener('click',e=>{
+ if(onBackdrop&&outsideDrawer(e))modal.close();
+ onBackdrop=false;
+});
 setInterval(async()=>{if(S&&!S.demo&&!document.hidden&&!modal.open&&!keyword&&['home','nodes','clusters','topology','model','engines','app','lab','gateway'].includes(page)&&!refreshing){
  refreshing=true;try{await reload()}catch{}finally{refreshing=false}
 }},20000);

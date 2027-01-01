@@ -116,7 +116,7 @@ test('trial UI API: one record per successful response, CSV and aggregate reconc
  const baseUrl='http://127.0.0.1:'+port+'/api/';
  const headers={'Content-Type':'application/json'};
  const api=(p,b)=>fetch(baseUrl+p,{method:b?'POST':'GET',headers,body:b?JSON.stringify(b):undefined});
- const login=await api('login',{account:'admin',demo:true});headers.cookie=login.headers.get('set-cookie').split(';')[0];
+ const login=await api('login',{account:'admin',pw:'UniGPU@Demo01'});headers.cookie=login.headers.get('set-cookie').split(';')[0];
  const before=await (await api('state')).json();
  const image=before.jobs.find(j=>j.task==='image');
  const b={q:'test',job:image.id,size:'1024x1024'};
