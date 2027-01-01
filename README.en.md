@@ -43,7 +43,9 @@ The launcher may download a verified Node.js runtime when no suitable local vers
 - **Gateway and accounting.** Route chat traffic to local models and cloud providers with direct, round-robin, weighted or adaptive policies. Set rate limits, concurrency limits and monthly quotas. Export tenant usage and cost estimates to CSV.
 - **Administration.** Manage tenants, departments and roles. Integrate an external SSO broker. Search Markdown or text documents with keyword retrieval.
 
-![GPU topology in the demo](docs/images/topology.png)
+In **算力拓扑**, select a cluster to focus its servers, click the idle legend to highlight free accelerators, or click a slot to inspect its workload and metrics. The 3D scene groups machines logically. Use **层级拓扑** for the original hierarchy.
+
+![3D cluster overview with per-device allocation in the demo](docs/images/topology.png)
 
 ## Deployment model
 
