@@ -21,7 +21,8 @@ function temp(t){
  return dir;
 }
 async function start(t,dir,opts={}){
- const srv=createServer({UNIGPU_MODE:'live',UNIGPU_DATA:dir},{setup:true,sample:runEmbedded,...opts});
+ const sample=(submit,signal,localPath,modelRoot)=>runEmbedded(submit,signal,false,localPath,modelRoot);
+ const srv=createServer({UNIGPU_MODE:'live',UNIGPU_DATA:dir},{setup:true,sample,...opts});
  await new Promise(r=>srv.listen(0,'127.0.0.1',r));
  let cookie='';
  const close=()=>new Promise(r=>srv.listening?srv.close(r):r());
@@ -74,6 +75,11 @@ test('setup is one-time, rejects stale codes and duplicate passwords, persists a
   assert.ok(!JSON.stringify(s).includes(input.admin));
  }
 });
+test('a storage callback cannot opt the embedded worker into Docker execution',async ()=>{
+ const info=await localInfo(()=>'/example');
+ assert.equal(info.execution,false);
+ assert.equal(info.runtime,false);
+});
 test('embedded machine collects physical CPU and memory, no fabricated devices or remote control',async t=>{
  const dir=temp(t),c=await start(t,dir);
  const input={...accounts(),tenant:'本机',local:true,key:c.key};
@@ -85,7 +91,7 @@ test('embedded machine collects physical CPU and memory, no fabricated devices o
    if(n.online)break;
    await new Promise(r=>setTimeout(r,100));
  }
- assert.equal(n.local,true);assert.equal(n.sim,false);assert.equal(n.runtime,false);
+ assert.equal(n.local,true);assert.equal(n.sim,false);assert.equal(n.execution,false);assert.equal(n.runtime,false);
  assert.equal(n.cpu,cpus().length);assert.equal(n.totalMiB,Math.round(totalmem()/1048576));
  assert.equal(n.count,(await localInfo()).count);
  await c.call('/api/action',{action:'rotate',id:n.id},400);
