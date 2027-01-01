@@ -189,7 +189,7 @@ test('offline build loads the actual catalog, renders three engines and simulate
  const context={crypto,structuredClone,URLSearchParams,console,document:{querySelector:()=>noopEl,addEventListener:noop,documentElement:noopEl},window:noopEl,localStorage:{getItem:()=>null,setItem:noop},sessionStorage:{},setInterval:noop};
  const output=await runInNewContext(js+`
  (async()=>{
-  await api('login',{account:'admin'});S=await api('state');
+  await api('login',{account:'admin',pw:'UniGPU@Demo01'});S=await api('state');
   const seeded=S.engines.length;
   await api('action',{action:'engineSave',family:'sglang',source:'community',image:'lmsysorg/sglang:custom',name:'custom',tenant:'ai',node:'n6'});
   S=await api('state');
@@ -200,7 +200,7 @@ test('offline build loads the actual catalog, renders three engines and simulate
 test('deployment form switches engine, validates PD and filters choices for Ascend and pooling tasks',async()=>{
  const js=html.split('<script>')[1].split('</script>')[0].trim().replace(/init\(\);$/,'');
  const noop=()=>{},fields={},parts={};
- for(const [name,value] of Object.entries({task:'chat',cluster:'c0',arch:'normal',repositoryId:'',engineId:'',mode:'full',accelerator:'auto',gpu:'1',prefill:'1',decode:'1',model:''}))fields[name]={value};
+ for(const [name,value] of Object.entries({task:'chat',cluster:'c0',arch:'normal',repositoryId:'',engineId:'',mode:'full',accelerator:'auto',gpu:'1',cpu:'4',ram:'32',shm:'2',prefill:'1',decode:'1',model:''}))fields[name]={value};
  Object.defineProperty(fields.engineId,'innerHTML',{set(markup){
    this.options=markup;
    const choices=[...markup.matchAll(/<option value="([^"]*)" (selected)?>/g)];
@@ -208,11 +208,11 @@ test('deployment form switches engine, validates PD and filters choices for Asce
  }});
  const part=k=>parts[k]??={addEventListener:noop,classList:{add:noop,contains:()=>false}};
  const form=part('#form');part('#modal').showModal=noop;
- form.elements={namedItem:k=>fields[k]};form.querySelectorAll=()=>[];form.querySelector=part;
+ form.elements={...fields,namedItem:k=>fields[k]};form.querySelectorAll=()=>[];form.querySelector=part;
  const context={crypto,structuredClone,URLSearchParams,console,document:{querySelector:part,addEventListener:noop,documentElement:part('root')},window:part('win'),localStorage:{getItem:()=>null,setItem:noop},sessionStorage:{},setInterval:noop};
  await runInNewContext(js+`
  (async()=>{
-  await api('login',{account:'admin'});S=await api('state');
+  await api('login',{account:'admin',pw:'UniGPU@Demo01'});S=await api('state');
   modelForm(S.engines.find(e=>e.family==='sglang').id);
  })()`,context);
  assert.match(part('#runtime').textContent,/lmsysorg\/sglang/);

@@ -25,7 +25,7 @@ async function setup(t,extra={},memory=true){
    if(resp.headers.has('set-cookie'))cookie=resp.headers.get('set-cookie').split(';')[0];
    return value;
   }
-  return {call,login:(account,pw=credentials[account])=>call('/api/login',{account,pw,demo:env.UNIGPU_MODE==='demo'}),
+  return {call,login:async(account,pw)=>call('/api/login',{account,pw:pw??(env.UNIGPU_MODE==='demo'?(await call('/api/info')).accounts.find(a=>a.account===account)?.demoPassword:credentials[account])}),
     action:(action,b={},status)=>call('/api/action',{...b,action},status),state:()=>call('/api/state')};
  }
  return {client,srv};
@@ -296,4 +296,56 @@ test('live benchmark API saves stages, distinguishes missing TTFT, bills and sto
  const stopped=await finish();
  assert.equal(stopped.benchmarks[0].state,'stopped');
  assert.equal(stopped.ledger.length,4);
+});
+
+test('key scopes apply before gateway admission and bind immutable IDs across routing changes',async t=>{
+ const {c,cluster,tenant,beat,client}=await onboard(t,'MaaS');
+ const deploy=name=>c.action('deploy',{kind:'model',name,model:'org/name',input:1,output:2,cluster,gpu:1,cpu:2,ram:8});
+ const a=await deploy('one'),b=await deploy('two');
+ const fake=http.createServer((req,res)=>res.end(JSON.stringify({choices:[{message:{content:'ok'}}],usage:{prompt_tokens:2,completion_tokens:3}})));
+ await listen(fake);t.after(()=>close(fake));
+ await beat([a,b].map(j=>({...j,status:'running',publicPort:fake.address().port})));
+ const issue=async (id,code)=>(await c.action('key',{name:'client',tenant,grants:[id]},code)).secret;
+ const access=client();
+ const list=async key=>(await access.call('/v1/models',null,200,auth(key))).data.map(x=>x.id);
+ const chat=(key,model,status=200,stream=false)=>access.call('/v1/chat/completions',{model,stream,messages:[{role:'user',content:'hi'}]},status,auth(key));
+ await c.action('key',{name:'invalid',tenant,grants:[]},400);
+ await issue('missing',403);
+ const direct=await issue(a.id);
+ assert.deepEqual(await list(direct),['one']);await chat(direct,'two',404);await chat(direct,'one');
+ const route=name=>c.action('route',{tenant,name,targets:[a],policy:'direct'});
+ const first=await route('first');await route('second');
+ const key=await issue(first.id);
+ assert.deepEqual(await list(direct),[]);await chat(direct,'first',404);
+ assert.deepEqual(await list(key),['first']);await chat(key,'first');await chat(key,'second',404,true);
+ await c.action('routeSwitch',first);await c.action('routeDelete',first);await route('first');
+ await chat(key,'first',404);assert.deepEqual(await list(key),[]);
+});
+
+test('demo presets require matching passwords and are isolated from live accounts',async t=>{
+ const demo=(await setup(t,{UNIGPU_MODE:'demo'})).client();
+ const live=(await setup(t)).client();
+ const {accounts}=await demo.call('/api/info');
+ assert.equal(accounts.length,6);
+ assert.deepEqual((await live.call('/api/info')).accounts,[]);
+ const [admin,security]=accounts;
+ await live.call('/api/login',{account:admin.account,pw:admin.demoPassword,demo:true},401);
+ await demo.call('/api/login',{account:admin.account,demo:true},401);
+ await demo.call('/api/login',{account:admin.account,pw:security.demoPassword},401);
+ for(const {account,demoPassword} of accounts){
+  await demo.login(account,demoPassword);
+  assert.equal((await demo.state()).me.account,account);
+  await demo.call('/api/logout',{});
+ }
+ await demo.login('security');
+ await demo.action('toggleUser',{id:'u1'});
+ assert.ok(!(await demo.call('/api/info')).accounts.some(a=>a.account==='song.ning'));
+ await demo.call('/api/login',{account:'song.ning',pw:accounts[4].demoPassword},401);
+ await demo.action('toggleUser',{id:'u1'});
+ await demo.login('song.ning',accounts[4].demoPassword);
+ const pw=token();
+ await demo.action('password',{pw});
+ assert.ok(!(await demo.call('/api/info')).accounts.some(a=>a.account==='song.ning'));
+ await demo.call('/api/login',{account:'song.ning',pw:accounts[4].demoPassword},401);
+ await demo.login('song.ning',pw);
 });
