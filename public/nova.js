@@ -175,29 +175,11 @@ function modelForm(preferred='',asset=''){
  };
  f.querySelectorAll('[name=mode]').forEach(r=>r.onchange=draw);reset();
 }
-let mapType='fleet',mapMetric='util',selectedBench='';
+let mapType='fleet',selectedBench='';
 function topologyPage(){
  const view=`<div class="seg mapSwitch">${btn('集群视图','mapType','home',mapType==='fleet'?'chosen':'','fleet')}${btn('层级拓扑','mapType','topology',mapType==='tree'?'chosen':'','tree')}</div>`;
  if(mapType==='tree')return view+treePage();
- const all=scoped(S.nodes),clusters=scoped(S.clusters).slice();
- if(all.some(n=>!n.cluster))clusters.push({id:'none',name:'未分配节点'});
- const list=clusters.filter(c=>!topCluster||c.id===topCluster).map(c=>({c,nodes:all.filter(n=>(n.cluster||'none')===c.id&&(!nodeCondition||nodeState(n)===nodeCondition)&&match(c.name,n.name,n.model,n.host,...S.jobs.filter(j=>j.node===n.id).map(j=>j.name)))})).filter(x=>x.nodes.length);
- const shown=list.flatMap(x=>x.nodes),jobs=scoped(S.jobs).filter(j=>shown.some(n=>n.id===j.node)&&active(j));
- const filters=`<div class="filters fleetTools">${tools('搜索集群、节点、模型或实例')}<select id="topCluster" aria-label="集群">${options([['','全部集群'],...pairs(clusters)],topCluster)}</select><select id="nodeCondition" aria-label="状态">${options([['','全部状态'],['online','在线'],['offline','离线'],['paused','暂停调度'],['wait','待接入']],nodeCondition)}</select>${link('重置','topReset')}${view}</div>`;
- const scale=v=>v==null?'#536576':v>=90?'#fc836b':v>=75?'#ecb75e':v>=50?'#2ed6ae':v>=25?'#399fc6':'#4c71be';
- const card=n=>{
-   const cards=devices(n),running=jobs.filter(j=>rankOn(j,n));
-   return `<article class="worker"><button data-do="nodeInfo" data-id="${n.id}" class="workerName">${icon('node',17)}<b>${esc(n.name)}</b>${status(nodeState(n))}</button>
-   <div class="workerSpecs">${n.count?esc(shortGPU(n.model))+' × '+n.count:n.cpu+'核 CPU'}<strong>${statNum(n.online?n[mapMetric]:null,'%')}</strong></div>
-   <div class="chips" style="--per:${cards.length>4?8:4}">${cards.map(d=>{
-    const v=d[mapMetric],labels=d.peers.map(j=>j.name+(j.pd?(j.slots.indexOf(d.index)<j.pd.prefill?' · Prefill':' · Decode'):''));
-    return `<button data-do="openCard" data-id="${n.id}:${d.index}" title="${esc([d.member,'GPU '+(d.local??d.index),statNum(v,'%'),...labels].filter(Boolean).join(' · '))}" style="--c:${scale(v)};--fill:${v??0}%"><b>${v??'–'}</b><i></i></button>`
-   }).join('')||'<small>尚无单卡指标</small>'}</div>
-   <div class="workerJobs">${running.length?running.slice(0,2).map(j=>btn(esc(j.name),'jobInfo',j.kind==='model'?'model':'lab','chipJob',j.id)).join('')+(running.length>2?link('+'+(running.length-2),'nodeInfo',n.id):''):n.kind==='Kubernetes'?'Kubernetes · 只读':n.online?'暂无运行负载':'节点离线'}${n.count>24?link('全部设备','nodeInfo',n.id):''}</div></article>`;
- };
- const groups=list.map(({c,nodes})=>`<section class="pool"><div class="poolHead">${icon('cluster',19)}<h3>${esc(c.name)}</h3><small>${c.type||''}　${nodes.length}个节点　${sum(nodes,n=>n.count)}张卡</small>${c.type?link('集群详情','clusterInfo',c.id):''}</div><div class="rack">${nodes.map(card).join('')}</div></section>`).join('');
- return panel('',filters)+`<div class="fleet"><div class="fleetHeader"><div><div class="fleetBrand">${icon('topology',22)}<b>算力全景</b><small>${S.demo?'演示环境':'节点心跳'} · ${stamp(lastUpdate).slice(11)}</small></div><div class="fleetCount">${[[list.length,'资源组'],[shown.filter(n=>n.online).length+'/'+shown.length,'在线节点'],[sum(shown,n=>n.count),'GPU'],[jobs.length,'运行负载']].map(([a,b])=>`<span><b>${a}</b>${b}</span>`).join('')}</div></div>
- <div class="mapLegend"><div class="seg">${btn('GPU利用率','mapMetric','',mapMetric==='util'?'chosen':'','util')}${btn('显存使用率','mapMetric','',mapMetric==='mem'?'chosen':'','mem')}</div><div>${[[0,'0–24%'],[25,'25–49%'],[50,'50–74%'],[75,'75–89%'],[90,'≥90%'],[null,'无数据']].map(([v,b])=>`<span><i style="background:${scale(v)}"></i>${b}</span>`).join('')}</div></div></div>${groups||blank('没有符合筛选条件的节点')}</div>`;
+ return fleet3D.page(view);
 }
 function benchForm(){
  const jobs=scoped(S.jobs).filter(j=>j.kind==='model'&&(!j.task||j.task==='chat')&&active(j));
@@ -239,5 +221,5 @@ setInterval(async()=>{
 Object.assign(extraActions,{providerForm,addParam,benchForm,benchExport,
  benchStop:async id=>{await api('bench-stop',{id});await reload()},
  mockSSO:()=>toast('演示入口，实际登录需要受信身份代理。'),
- mapType:k=>{mapType=k;renderContent()},mapMetric:k=>{mapMetric=k;renderContent()}
+ mapType:k=>{mapType=k;renderContent()}
 });

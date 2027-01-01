@@ -206,17 +206,18 @@ let topCluster='',nodeCondition='',meter='amount',metricGroup='model';
 const nodeState=n=>!n.seen&&!n.sim?'wait':!n.online?'offline':n.drain?'paused':'online';
 const loadColor=v=>v==null?'#ced6e2':v>=85?'#f59c42':v>=60?'#0b887e':v>=30?'#2ac2ad':'#a8e4d6';
 const shortGPU=(m='')=>m.replaceAll('NVIDIA ','');
-function devices(n,start=0,limit=24){
+function devices(n,start=0,limit=24,getPeers=reservedAt){
  if(n.kind==='Kubernetes'&&!n.sim&&!n.cards?.length)return [];
  const clamp=v=>Math.min(100,Math.max(0,v));
  return Array.from({length:Math.min(Math.max(n.count-start,0),limit)},(_,offset)=>{
   const i=start+offset;
-  const active=n.online,peers=reservedAt(n,i);
+  const active=n.online,peers=getPeers(n,i);
   const mock={index:i,model:n.model,total:n.vram*1024,partitions:[]};
   if(n.sim&&n.kind==='Kubernetes'){mock.member=n.name;mock.local=i}
   if(n.sim&&active){
-   const util=clamp(n.util+((i*17+n.name.length*3)%31)-15);
-   const mem=clamp(n.mem+((i*23+n.name.length)%29)-14);
+   const idle=page==='topology'&&mapType==='fleet'&&!peers.length;
+   const util=idle?0:clamp(n.util+((i*17+n.name.length*3)%31)-15);
+   const mem=idle?0:clamp(n.mem+((i*23+n.name.length)%29)-14);
    Object.assign(mock,{util,mem,used:Math.round(mem*mock.total/100),temp:Math.round(31+util*.47),power:Math.round(50+util*2.85)});
   }
   const card={...(n.cards?.[i]||mock),peers};
@@ -280,7 +281,7 @@ function deviceView(id,index=0){
   ${pctBar('GPU利用率',d.util,colors[0])}${pctBar('显存使用率',d.mem,colors[1])}
   <div class="sensor"><span>${statNum(d.temp,'°C')}</span><span>${statNum(d.power,'W')}</span><span>${d.total?fmt(d.total/1024)+'GB':'—'}</span></div>
  </button>`).join('');
- const jobs=c.peers.map(j=>`<div>${link(esc(j.name),'jobInfo',j.id)} ${j.pd?(j.slots.indexOf(c.index)<j.pd.prefill?'Prefill':'Decode'):j.partition?gpuText(j):'整卡'}　${status(j.status)}</div>`).join('');
+ const jobs=c.peers.map(j=>`<div>${link(esc(j.name),'jobInfo',j.id)} ${j.pd?(j.slots.indexOf(c.index)<j.pd.prefill?'Prefill':'Decode'):j.partition||j.slice?gpuText(j):'整卡'}　${status(j.status)}</div>`).join('');
  const parts=c.plan?'可按预设创建MIG分区 · '+esc(c.plan):c.partitions?.length?`<div class="partitionList">${c.partitions.map(p=>tag('MIG '+p.part+' · '+esc(p.profile)+(c.peers.some(x=>x.partition?.uuid===p.uuid)?' 已分配':' 空闲'))).join('')}</div>`:'';
  const info=`<div class="deviceHeader">${status(nodeState(n))}<span>${esc(n.host)}　·　${modelName(n.cluster)}　·　${esc(n.model)} × ${n.count}</span>${picker}<div>${link('节点信息','nodeSettings',id)}${ib('refresh','refreshCard','刷新单卡数据',id+':'+index)}</div></div>
  ${!n.online?note('节点已离线，当前不显示实时读数。'):!n.sim&&!n.cards?.length?note('未采集到单卡指标，请检查Agent版本和设备驱动。'):''}

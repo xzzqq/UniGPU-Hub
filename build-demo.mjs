@@ -119,6 +119,7 @@ const adapted=client
  .replace('初始密码（至少12位）','演示占位密码（任意12位，不会保存）')
  .replaceAll('演示环境</button>','离线演示</button>');
 const result=read('public/index.html')
+ .replace('<link rel="stylesheet" href="/topology.css">',()=>'<style>'+read('public/topology.css')+'</style>')
  .replace('<link rel="stylesheet" href="/templates.css">',()=>'<style>'+read('public/templates.css')+'</style>')
  .replace('<link rel="stylesheet" href="/repository.css">',()=>'<style>'+read('public/repository.css')+'</style>')
  .replace('<link rel="stylesheet" href="/engines.css">',()=>'<style>'+read('public/engines.css')+'</style>')
@@ -127,8 +128,13 @@ const result=read('public/index.html')
  .replace('<link rel="stylesheet" href="/console.css">',()=>'<style>'+read('public/console.css')+'</style>')
  .replace('<link rel="stylesheet" href="/style.css">',()=>'<style>'+read('public/style.css')+'</style>')
  .replace(/<script .+<\/script>\n/,'')
- .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+offline+adapted+'\n</script></body>')
+ .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+offline+adapted+'\n</script></body>')
  .replaceAll('/logo.svg',icon);
 if(result.includes('fetch(')||!result.includes('offlineEngine.download'))throw Error('离线构建检查失败');
 export const demoHTML=result;
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)writeFileSync(new URL('UniGPU-Hub-0.9.0-离线演示.html',import.meta.url),result);
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const topology=process.argv.includes('--topology');
+ const name=topology?'UniGPU-Hub-3D算力拓扑.html':'UniGPU-Hub-0.9.0-离线演示.html';
+ const html=topology?result.replace("page=location.hash.slice(1)||'home'","page=location.hash.slice(1)||'topology'"):result;
+ writeFileSync(new URL(name,import.meta.url),html);
+}

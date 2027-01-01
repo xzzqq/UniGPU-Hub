@@ -65,9 +65,9 @@ node launch.mjs --demo
 
 ### 算力拓扑
 
-同一张图里查看集群、节点、每张卡的实时读数和关联负载。缺少采集数据时显示“无数据”。Kubernetes接入用于查看资源和指标，当前调度目标为工作站与Docker节点。
+集群视图默认从上方展示3D服务器和卡槽。点击“空闲”高亮空闲卡，点击集群名聚焦该集群，再点单卡查看关联负载和历史曲线。可切换GPU利用率和显存使用率。层级拓扑仍按管理关系排列。详见[状态判定与监控指南](docs/试验场与算力监控.md)。
 
-![按集群查看GPU和显存热力图](docs/images/topology.png)
+![3D集群视图展示每台服务器的卡型、卡数与占用状态](docs/images/topology.png)
 
 <details>
 <summary><strong>模型仓库 · 查看ModelScope列表和已入库版本</strong></summary>

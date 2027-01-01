@@ -40,6 +40,7 @@ async function api(path,body){
  return data;
 }
 async function showLogin(){
+ fleet3D.unmount();
  info=await api('info');
  app.innerHTML=loginScreen(info);
   $('#login').onsubmit=async e=>{e.preventDefault();try{await api('login',{...Object.fromEntries(new FormData(e.target)),demo:info.demo});await init()}catch(err){$('.error').textContent=err.message}};
@@ -52,7 +53,7 @@ async function init(){
    if(!info.demo||sessionStorage.signedOut)return showLogin();
    await api('login',{account:'admin',demo:true});S=await api('state');
   }
-  resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
+  fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
  }catch(e){app.innerHTML='<div class="empty">'+esc(e.message)+' '+btn('重新连接','retry')+'</div>'}
 }
 function navigate(){
@@ -85,6 +86,7 @@ function render(){
  renderContent();
 }
 function renderContent(){
+ fleet3D.unmount();
  const actions={templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?['新建部门','dept']:admin()?['创建租户','tenant']:null};
  const act=actions[page],showScope=S.tenants.length>1&&!['org','settings','audit','play'].includes(page)&&!bookId;
  app.dataset.section=page;
@@ -92,6 +94,7 @@ function renderContent(){
  $('#heading').innerHTML=`<div class="headingLeft">${bookId?ib('back','backBooks','返回知识库'):''}<h1>${bookId?esc(book.name):pages[page]}</h1>${page==='home'?`<small class="ago">${icon("clock",13)} ${stamp(lastUpdate).slice(11)} 更新</small>`:''}</div>
  <div class="actions">${page==='templates'?btn('自定义部署','quickCustom','model'):page==='repository'?btn('按ID同步','repoDirect','download'):page==='engines'?btn('上传镜像','engineUpload','upload'):page==='external'?btn('AI网关','cloudGateway','gateway'):page==='gateway'?(manage()?btn('外部模型','go','external','','external'):'')+btn('接入指南','routeGuide','guide'):page==='model'?(manage()?btn('推理模板','go','engines','','templates')+btn('模型仓库','go','repository','','repository')+btn('推理引擎','go','engines','','engines'):'')+btn('试验场','go','play','','play'):page==='nodes'?btn('算力拓扑','go','topology','','topology'):page==='play'?btn('新建会话','freshPlay','plus')+playTenant():''}${showScope?`<select id="scope" aria-label="租户">${options([['','全部租户'],...pairs(S.tenants)],scope)}</select>`:''}${ib('refresh','refresh','刷新数据')}${act?btn(act[0],act[1],page==='bill'?'download':'plus','primary'):''}</div>`;
  $('#content').innerHTML=({home:hubOverview,templates:templatePage,repository:repositoryPage,engines:enginesPage,external:externalPage,bench:benchPage,gateway:gatewayPage,topology:topologyPage,play:playPage,nodes:nodePage,clusters:clusterPage,model:jobsPage,lab:jobsPage,app:appPage,books:booksPage,bill:billPage,org:orgPage,audit:auditPage,keys:keysPage,settings:settingsPage})[page]();
+ if(page==='topology'&&mapType==='fleet')fleet3D.mount();
  if(page==='repository')afterRepository();if(page==='home')chartHover();if(page==='play')afterPlay();
 }
 const colors=['#00a58e','#596fe5','#80c3ed','#eea447','#9971d9','#ef7c7e','#607790'];
