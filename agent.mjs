@@ -285,6 +285,8 @@ function cpuTotals(){
 }
 
 export async function localInfo(execution=false,previous=null){
+  // Paths, callbacks and string values must never authorize local Docker execution.
+  execution = execution === true;
   const env={...process.env,UNIGPU_KIND:'工作站',UNIGPU_GPU_MODEL:''};
   // Embedded jobs must not be sent to an unrelated remote Docker context.
   let permitted=false;
@@ -311,7 +313,7 @@ export async function runEmbedded(submit,signal,execution=false,localPath,localR
       previous=cpuTotals();
       if(signal.aborted)break;
       const data=submit(info,[...reports].map(([id,row])=>({id,...row})),queue.reports());
-      if(!signal.aborted&&execution&&info.runtime){queue.sync(data.engines);reconcileJobs(data,{localRoot})}
+      if(!signal.aborted && info.execution === true && info.runtime){queue.sync(data.engines);reconcileJobs(data,{localRoot})}
     }catch(e){console.error('本机采集失败',e.message.slice(0,160))}
     try{await sleep(10000,null,{signal})}catch{break}
   }
