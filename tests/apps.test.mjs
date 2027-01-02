@@ -142,3 +142,27 @@ test('offline application center renders every section and records gallery usage
  })()`,context);
  assert.match(r,/工作台助手/);assert.match(r,/开始对话/);assert.match(r,/100%/);
 });
+
+test('organization deletion respects application grants and invalidates application keys',async t=>{
+ const {admin,peer,publish}=await fixture(t);
+ let app=await publish('users',['u0']);
+ const refused=await admin('action',{action:'deleteUser',id:'u0'},409);
+ assert.match(refused.error,/应用授权/);
+ assert.equal((await admin('state')).orgReferences.users.u0['应用授权'],1);
+ assert.equal((await peer('state')).orgReferences,undefined);
+ const dept=await admin('action',{action:'dept',name:'新部门',tenant:'ai'});
+ app=await publish('depts',[dept.id],{},app);
+ await admin('action',{action:'deleteDept',id:dept.id},409);
+ await admin('action',{action:'editUser',id:'u0',name:'林远',dept:dept.id});
+ await peer('state',undefined,401);
+ const account=(await peer('info')).accounts.find(x=>x.account==='lin.yuan');
+ await peer('login',{account:account.account,pw:account.demoPassword});
+ assert.ok((await peer('state')).apps.some(a=>a.id===app.id));
+ const active=await peer('apps/manage',{op:'issue',id:app.id,channel:'api'});
+ await admin('action',{action:'deleteUser',id:'u0'});
+ await peer('apps/'+app.id+'/api',{q:'帮助'},401,active.secret);
+ assert.equal((await admin('state')).appKeys.length,0);
+ await admin('action',{action:'deleteDept',id:dept.id},409);
+ await publish('self',[],{},app);
+ await admin('action',{action:'deleteDept',id:dept.id});
+});

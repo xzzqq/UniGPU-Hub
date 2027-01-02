@@ -54,3 +54,28 @@ test('onboarding uses the shared drawer and keeps live node credentials out of d
  assert.match(modal.innerHTML,/生成接入命令/);
  assert.doesNotMatch(modal.innerHTML,/硬件配置|name="host"/);
 });
+
+test('organization screens keep platform identities separate and show dependent objects before deletion',()=>{
+ const {run,modal}=ui();
+ run(`S.me.id='admin';S.tenants[0].quota=5;S.clusters=[];S.roles={admin:'系统管理员',user:'开发者',security:'安全管理员'};
+ S.depts=[{id:'a',name:'同租户',tenant:'t'},{id:'b',name:'其他租户',tenant:'outside'}];
+ S.users=[S.me,{id:'security',role:'security',name:'安全管理员'},{id:'u',account:'test',role:'user',name:'测试用户',tenant:'t',dept:'a'}];
+ S.orgReferences={tenants:{t:{部门:1,用户:1}}};page='org';orgTab='users'`);
+ const html=run('orgPage()');
+ assert.match(html,/data-do="editUser" data-id="u"/);
+ assert.match(html,/data-do="deleteUser" data-id="u"/);
+ assert.doesNotMatch(html,/data-do="(editUser|deleteUser)" data-id="(admin|security)"/);
+ run("editOrganization('users','u')");
+ assert.match(modal.innerHTML,/同租户/);
+ assert.doesNotMatch(modal.innerHTML,/其他租户|name="role"|name="pw"/);
+ modal.open=false;
+ run("deleteOrganization('tenants','t')");
+ assert.match(modal.innerHTML,/暂时无法删除租户/);
+ assert.doesNotMatch(modal.innerHTML,/确认删除/);
+ modal.open=false;
+ run("editOrganization('tenants','t')");
+ assert.match(modal.innerHTML,/name="quota"/);
+ modal.open=false;
+ run("S.me={role:'security',id:'security'};editOrganization('users','u')");
+ assert.match(modal.innerHTML,/name="role"/);
+});

@@ -349,3 +349,99 @@ test('demo presets require matching passwords and are isolated from live account
  await demo.call('/api/login',{account:'song.ning',pw:accounts[4].demoPassword},401);
  await demo.login('song.ning',pw);
 });
+
+test('organization updates preserve IDs, enforce quota, scope names and block dependent deletes',async t=>{
+ const {client}=await setup(t,{UNIGPU_MODE:'demo'});
+ const admin=client(),operator=client(),audit=client(),security=client();
+ await admin.login('admin');await operator.login('lin.yuan');await audit.login('audit');await security.login('security');
+ await admin.action('editTenant',{id:'ai',name:'不可生效',quota:0},400);
+ assert.equal((await admin.state()).tenants.find(x=>x.id==='ai').name,'人工智能研究院');
+ const {id:tenant}=await admin.action('tenant',{name:'New',quota:2});
+ await admin.action('editTenant',{id:tenant,name:'人工智能研究院',quota:1},400);
+ await admin.action('editTenant',{id:tenant,name:'研发中心',quota:5});
+ const {id:dept}=await admin.action('dept',{tenant,name:'A'});
+ const {id:second}=await admin.action('dept',{tenant,name:'B'});
+ await admin.action('editDept',{id:dept,name:'b'},400);
+ await admin.action('editDept',{id:dept,name:'A',tenant:'ai'},400);
+ await admin.action('editDept',{id:dept,name:'大模型研发部'});
+ for(const c of [operator,security,audit]){
+  await c.action('editTenant',{id:tenant,name:'bad',quota:4},403);
+  await c.action('deleteTenant',{id:tenant},403);
+  await c.action('editDept',{id:dept,name:'bad'},403);
+  await c.action('deleteDept',{id:dept},403);
+ }
+ const view=await admin.state();
+ assert.deepEqual(view.tenants.find(x=>x.id===tenant),{id:tenant,name:'研发中心',quota:5});
+ assert.equal(view.orgReferences.tenants[tenant]['部门'],2);
+ assert.equal(view.depts.find(x=>x.id===dept).name,'大模型研发部');
+ await admin.action('deleteTenant',{id:tenant},409);
+ await admin.action('deleteTenant',{id:'ai'},409);
+ await admin.action('deleteDept',{id:'d1'},409);
+ await admin.action('deleteDept',{id:second});
+ await admin.action('deleteDept',{id:dept});
+ await admin.action('deleteTenant',{id:tenant});
+ assert.ok(!(await admin.state()).tenants.some(t=>t.id===tenant));
+ const logs=(await audit.state()).events;
+ for(const name of ['编辑租户','编辑部门','删除租户','删除部门'])assert.ok(logs.some(e=>e.action===name&&e.actor==='admin'));
+});
+
+test('member edits invalidate access only on reassignment, prevent escalation and preserve platform roles',async t=>{
+ const {client}=await setup(t);
+ const a=client(),s=client(),member=client(),audit=client();
+ await a.login('admin');await s.login('security');await audit.login('audit');
+ const {id:tenant}=await a.action('tenant',{name:'A',quota:2});
+ const {id:other}=await a.action('tenant',{name:'B',quota:2});
+ const {id:dept}=await a.action('dept',{tenant,name:'产品'});
+ const {id:dest}=await a.action('dept',{tenant,name:'研发'});
+ const {id:foreign}=await a.action('dept',{tenant:other,name:'研发'});
+ const pw=token(),account='member01';
+ const {id}=await s.action('user',{name:'张三',account,pw,role:'user',tenant,dept});
+ await member.login(account,pw);
+ const key=await member.action('key',{tenant,name:'test'});
+ await a.action('editUser',{id,name:'李四',dept});
+ assert.equal((await member.state()).me.name,'李四');
+ await member.call('/v1/models',undefined,200,auth(key.secret));
+ for(const c of [audit,member]){
+  await c.action('editUser',{id,name:'bad'},403);
+  await c.action('deleteUser',{id},403);
+ }
+ for(const bad of [{tenant:other},{account:'another'},{pw:token()},{role:'operator'},{role:'admin'},{disabled:false},{auth:'sso'}]){
+  await a.action('editUser',{id,name:'bad',...bad},403);
+ }
+ await s.action('editUser',{id,name:'bad',role:'security'},403);
+ await a.action('editUser',{id,name:'bad',dept:foreign},400);
+ await a.action('editUser',{id:'audit',name:'bad'},403);
+ await a.action('deleteUser',{id:'security'},403);
+ await s.action('deleteUser',{id:'security'},400);
+ await s.action('deleteUser',{id:'audit'},400);
+ await a.action('editUser',{id,name:'李四',dept:dest});
+ await member.call('/api/state',undefined,401);
+ assert.equal((await member.call('/api/info')).authenticated,false);
+ await member.call('/v1/models',undefined,401,auth(key.secret));
+ await member.login(account,pw);
+ assert.equal((await member.state()).me.dept,dest);
+ await s.action('editUser',{id,name:'李四',role:'operator'});
+ await member.call('/api/state',undefined,401);
+ await member.login(account,pw);
+ assert.equal((await member.state()).me.role,'operator');
+ const {id:book}=await member.action('book',{name:'个人资料',tenant});
+ await a.action('deleteUser',{id},409);
+ await member.action('deleteBook',{book});
+ const apiKey=await member.action('key',{tenant,name:'删除测试'});
+ await a.action('deleteUser',{id});
+ await member.call('/api/state',undefined,401);
+ await member.call('/v1/models',undefined,401,auth(apiKey.secret));
+ await member.call('/api/login',{account,pw},401);
+ assert.ok(!(await a.state()).users.some(x=>x.id===id));
+ assert.ok((await audit.state()).events.some(x=>x.action==='删除账号'&&x.target.includes(account)));
+});
+
+test('removing an account with usage retains CSV identity and revokes demo shortcuts',async t=>{
+ const {client}=await setup(t,{UNIGPU_MODE:'demo'});
+ const a=client();await a.login('admin');
+ await a.action('deleteUser',{id:'u0'});
+ assert.ok(!(await a.call('/api/info')).accounts.some(x=>x.account==='lin.yuan'));
+ assert.match(await a.call('/api/export'),/lin\.yuan/);
+ await a.action('deleteDept',{id:'d1'});
+ await a.action('deleteTenant',{id:'ai'},409);
+});
