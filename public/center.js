@@ -16,6 +16,7 @@ const appCenter=(()=>{
   const channels=Object.entries(channelNames).map(([k,name])=>checkBox('channels',k,r.channels.includes(k),name)).join('');
   const f=pop('发布应用 · '+c.name,
    note('发布至 '+tenantName(c.tenant)+' · v'+((a.version||0)+1)+'。'+(a.release?'再次发布会替换在线版本并撤销原有应用密钥。':'发布后可在应用中心查看渠道与使用记录。'))+
+   (c.workflow?note('关联工作流「'+esc(c.workflow.name)+'」 v'+c.workflow.version+'，工作流的新版本需要手动切换。'):'')+
    label('应用简介','<textarea name="description" maxlength="200" rows="2" placeholder="描述应用能解决的问题">'+esc(r.description||'')+'</textarea>')+
    '<b>发布渠道</b><div class="acChoices">'+channels+'</div>'+
    pair(pick('访问范围','audience',Object.entries(scopes).filter(([k])=>admin()||k!=='public'),r.scope),integer('应用限速（请求/分钟）','rpm',r.rpm||30,1,600))+
@@ -114,41 +115,6 @@ const appCenter=(()=>{
   }),'尚未发布应用。请在智能体管理中点击「发布版本」。'),btn('智能体管理','go','agents','','agents'));
  }
 
- const types={branch:'条件回复',prefix:'提问前缀',suffix:'输出追加'};
- function diagram(nodes=[]){
-  const steps=['开始',...nodes.filter(n=>n.type!=='suffix').map(n=>types[n.type]),'知识与工具','模型生成',...nodes.filter(n=>n.type==='suffix').map(n=>types[n.type]),'结束'];
-  return '<div class="acFlow">'+steps.map(x=>'<span>'+x+'</span>').join(icon('right',14))+'</div>';
- }
- function workflow(){
-  return mine().length?mine().map(a=>panel(esc(a.draft.name),diagram(a.draft.flow),btn('编排流程','centerFlow','cluster','',a.id))).join(''):noApps();
- }
- function flow(c,apply){
-  const nodes=structuredClone(c.flow||[]);
-  const f=pop('工作流编排 · '+c.name,note('条件命中时直接回复并结束。未命中时继续执行，输出追加节点固定在模型之后。最多10个自定义节点。')+
-   '<div id="acDiagram"></div><div class="acChoices">'+Object.entries(types).map(([k,name])=>'<button class="btn" type="button" data-add="'+k+'">＋ '+name+'</button>').join('')+'</div><div id="acNodes"></div>',
-   ()=>apply(nodes),'应用到草稿',true);
-  function draw(){
-   $('#acDiagram').innerHTML=diagram(nodes);
-   $('#acNodes').innerHTML=nodes.map((v,i)=>'<section class="acNode" data-i="'+i+'">'+
-    bar('<b>'+types[v.type]+'</b>','<button type="button" class="btn link" data-move="-1">上移</button><button type="button" class="btn link" data-move="1">下移</button><button class="btn link red" type="button" data-move="0">移除</button>')+
-    (v.type==='branch'?input('问题包含','match',v.match,'text','maxlength="100"'):'')+
-    label(v.type==='branch'?'直接回复内容':types[v.type],'<textarea required name="text" maxlength="1000" rows="2">'+esc(v.text)+'</textarea>')+'</section>').join('');
-  }
-  f.oninput=e=>{const parent=e.target.closest('[data-i]');if(parent)nodes[+parent.dataset.i][e.target.name]=e.target.value};
-  f.onclick=e=>{
-   const {add,move}=e.target.dataset;
-   if(add){
-    if(nodes.length>=10)return f.querySelector('.error').textContent='最多配置10个节点';
-    nodes.push({type:add,text:'',match:''});nodes.sort((a,b)=>(a.type==='suffix')-(b.type==='suffix'));
-   }else if(move!==undefined){
-    const i=+e.target.closest('[data-i]').dataset.i,j=i+(+move);
-    if(!+move)nodes.splice(i,1);
-    else if(nodes[j]&&(nodes[j].type==='suffix')===(nodes[i].type==='suffix'))[nodes[i],nodes[j]]=[nodes[j],nodes[i]];
-   }else return;
-   f.querySelector('.error').textContent='';draw();
-  };
-  draw();
- }
  function resources(){
   if(page==='skills'){
    const rows=[...scoped(S.skillLibrary),...agentStudio.skills];
@@ -184,6 +150,7 @@ const appCenter=(()=>{
    })));
  }
  function mount(){
+  if(page==='workflow')return workflowStudio.mount();
   const input=$('#acSearch');
   if(input)input.oninput=()=>{
    let found=false;
@@ -198,7 +165,7 @@ const appCenter=(()=>{
   pop(title,note(text),async()=>{await call(payload);modal.close();await reload();if(after)after()},'确认');
  }
  Object.assign(extraActions,{
-  centerFlow:id=>agentStudio.edit(id,true),acEdit:id=>agentStudio.edit(id),centerNew:()=>{go('agents');agentStudio.startNew()},
+  acEdit:id=>agentStudio.edit(id),centerNew:()=>{go('agents');agentStudio.startNew()},
   acAccess:access,acIssue:issue,acChat:chat,centerSkill:skill,
   acRevoke:key=>{const id=row(S.appKeys,key).app;confirmChange('撤销密钥','该密钥将立即失效。',{op:'revoke',id,key},()=>access(id))},
   acOffline:id=>confirmChange('下架应用','所有渠道将停止接受新请求，已签发密钥将永久撤销。草稿和历史用量保留。',{op:'offline',id,revision:row(S.agents,id).revision}),
@@ -210,5 +177,5 @@ const appCenter=(()=>{
    catch{el.select();$('#form .error').textContent='已选中，请按Ctrl+C复制'}
   }
  });
- return {publish,access,flow,mount,pages:{gallery:overview,myApps:overview,releases,appLogs:report,appUsage:report,workflow,skills:resources,mcpTools:resources,sources:resources}};
+ return {publish,access,mount,pages:{gallery:overview,myApps:overview,releases,appLogs:report,appUsage:report,workflow:workflowStudio.page,skills:resources,mcpTools:resources,sources:resources}};
 })();

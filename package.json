@@ -1,6 +1,6 @@
 {
   "name": "unigpu-hub",
-  "version": "0.10.2",
+  "version": "0.12.0",
   "description": "Self-hosted GPU management, model serving and AI gateway for local and cloud inference",
   "private": true,
   "license": "MIT",

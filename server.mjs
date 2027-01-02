@@ -12,7 +12,7 @@ import {runBench} from './lib/bench.mjs';
 import {forwardStream} from './lib/stream.mjs';
 import {demoGatewayUsage,initGateway,gatewayView,gatewayStats,admit,settle,onlineTargets} from './lib/gateway.mjs';
 import {trial,infer} from './lib/inference.mjs';
-import {saveAgent,runAgentChat,agentView} from './lib/agents.mjs';
+import {saveAgent,runAgentChat,agentView,storeWorkflow,testWorkflow} from './lib/agents.mjs';
 import {appHttp} from './lib/app-http.mjs';
 import {appAction,appsView,appendRun} from './lib/apps.mjs';
 import {agentConnectors} from './lib/agent-connectors.mjs';
@@ -22,13 +22,13 @@ import {readFileSync,mkdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {check,hash,password,same,seed,search,str,token,id,num,online} from './lib/data.mjs';
-import {mutate,visible,inScope,event,find} from './lib/control.mjs';
+import {mutate,visible,inScope,event,find,billIdentity} from './lib/control.mjs';
 import {sync,endpoint} from './lib/worker.mjs';
 
 function keyAllows(key,type,id){
   return key.grants===undefined||key.grants?.type===type&&key.grants.ids.includes(id);
 }
-const files={'/center.css':['center.css','text/css'],'/center.js':['center.js','text/javascript'],'/chat-app.js':['chat-app.js','text/javascript'],'/chat-app.css':['chat-app.css','text/css'],'/agents.js':['agents.js','text/javascript'],'/agents.css':['agents.css','text/css'],'/guide.js':['guide.js','text/javascript'],'/guide.css':['guide.css','text/css'],'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
+const files={'/workflow.js':['workflow.js','text/javascript'],'/workflow.css':['workflow.css','text/css'],'/center.css':['center.css','text/css'],'/center.js':['center.js','text/javascript'],'/chat-app.js':['chat-app.js','text/javascript'],'/chat-app.css':['chat-app.css','text/css'],'/agents.js':['agents.js','text/javascript'],'/agents.css':['agents.css','text/css'],'/guide.js':['guide.js','text/javascript'],'/guide.css':['guide.css','text/css'],'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
 const money=x=>(x/1e8).toFixed(8);
 const iso=t=>new Date(t+28800000).toISOString().slice(0,19).replace('T',' ');
 const quote=x=>'"'+String(x).replace(/^[\s]*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
@@ -202,7 +202,9 @@ export function createServer(env=process.env,options={}){
       }
       const b=post&&!uploading&&!modelUpload?await body(req):{};
       if(p==='/worker/sync'&&post&&!demo)return json(tx(next=>sync(next,b,bearer)));
-      if(p==='/api/info'&&!post)return json({demo,version,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:sessions.get(session)?.exp>Date.now(),sso:config.sso,accounts:demo?demoAccounts(s.users):[]});
+      const sess=sessions.get(session);
+      let u=sess&&sess.exp>Date.now()&&s.users.find(x=>x.id===sess.id&&!x.disabled&&(x.rev||0)===sess.rev);
+      if(p==='/api/info'&&!post)return json({demo,version,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:!!u,sso:config.sso,accounts:demo?demoAccounts(s.users):[]});
       if(p==='/api/logout'&&post){sessions.delete(session);setCookie('',0);return json({ok:true})}
       if(p==='/api/login'&&post){
         const ip=req.socket.remoteAddress,now=Date.now();
@@ -229,8 +231,6 @@ export function createServer(env=process.env,options={}){
         const user=s.users.find(x=>x.sso&&!x.provider&&!x.disabled&&x.account===String(req.headers[prefix+'user']||'').toLowerCase());
         check(user,'未找到对应的SSO账号',403);login(user);return json({ok:true});
       }
-      const sess=sessions.get(session);
-      let u=sess&&sess.exp>Date.now()&&s.users.find(x=>x.id===sess.id&&!x.disabled&&(x.rev||0)===sess.rev);
       const appMatch=/^\/api\/apps\/([a-f0-9]{16})\/(gallery|web|embed|api|mcp)$/.exec(p);
       if(appMatch){
         const snapshot=s;
@@ -262,6 +262,12 @@ export function createServer(env=process.env,options={}){
         return json({...view,...gatewayView(s,u,usage),...agentView(s,u,connectors),...appsView(s,u)});
       }
       if(post&&p==='/api/apps/manage')return json(tx(next=>appAction(next,u,b,connectors)));
+      if(post&&p==='/api/workflows/save')return json(tx(next=>storeWorkflow(next,u,b,connectors)));
+      if(post&&p==='/api/workflows/run'){
+        const snapshot=s;
+        return json(await testWorkflow(snapshot,u,b,{...connectors,charge:addLine,
+          complete:(j,params)=>infer(snapshot,j,params,hosts,vault.access)}));
+      }
       if(post&&p==='/api/agents/save')return json(tx(next=>saveAgent(next,u,b,connectors)));
       if(post&&p==='/api/agents/chat'){
         const snapshot=s;
@@ -283,7 +289,7 @@ export function createServer(env=process.env,options={}){
       if(!post&&p==='/api/export'){
         const rows=filtered(withBills(u),u,url.searchParams);
         const csv=[['流水号','北京时间','租户','模型服务','调用方','请求数','输入词元','输出词元','输入单价(元/百万词元)','输出单价(元/百万词元)','费用(元)','来源','模型类型','每次单价(元)','网关路由','策略','请求ID','首词延迟(ms)','总耗时(ms)','服务商','上游模型ID'],
-          ...rows.map(x=>[x.id,iso(x.time),find(s.tenants,x.tenant).name,x.model,find(s.users,x.user).account,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',catalog[x.provider]?.label||'',x.upstream||''])];
+          ...rows.map(x=>{const [tenantLabel,caller]=billIdentity(s,x);return [x.id,iso(x.time),tenantLabel,x.model,caller,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',catalog[x.provider]?.label||'',x.upstream||'']})];
         tx(next=>event(next,u,'导出账单',rows.length+'笔'));
         res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="UniGPU-Hub-bill-'+iso(Date.now()).slice(0,10)+'.csv"'});
         return res.end('\ufeff'+csv.map(row=>row.map(quote).join(',')).join('\r\n'));

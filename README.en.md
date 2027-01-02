@@ -7,7 +7,7 @@ UniGPU-Hub is a self-hosted control plane for teams running a mix of GPU worksta
 
 ![Compute overview in the bundled Chinese-language demo](docs/images/home.png)
 
-> **v0.10.2 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The control plane runs as a single Node.js process with SQLite. High availability, hard tenant isolation and financial settlement are outside this version's scope.
+> **v0.12.0 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The control plane runs as a single Node.js process with SQLite. High availability, hard tenant isolation and financial settlement are outside this version's scope.
 
 ## Quick start
 
@@ -46,8 +46,9 @@ The launcher may download a verified Node.js runtime when no suitable local vers
 - **Evaluation.** Compare chat, image generation, video generation, embedding and reranking in the playground. Run concurrency sweeps for chat services and export latency and throughput results.
 - **Gateway and accounting.** Route chat traffic to local models and cloud providers with direct, round-robin, weighted or adaptive policies. Set rate limits, concurrency limits and monthly quotas. Export tenant usage and cost estimates to CSV.
 - **[Agent development](docs/智能体开发与工具接入.md).** Connect a chat model to knowledge bases, skills, approved MCP tools and read-only SQLite queries. Test the draft and inspect tool results before publishing.
+- **Visual workflows.** Drag nodes onto the canvas, wire conditional paths, test with a sample query and publish a version. Multiple agents owned by the same user in one tenant can pin that version. Each run follows one path without loops or parallel branches.
 - **[Application center](docs/应用发布与调用.md).** Publish to the app gallery, a web page, an API, an embedded view or MCP. Configure the audience, issue channel-specific keys and review usage.
-- **Administration.** Manage tenants, departments and roles. Integrate an external SSO broker. Search Markdown or text documents with keyword retrieval.
+- **Administration.** Edit tenant quotas, rename departments and manage tenant members. Check dependencies before deletion. Security administrators control account creation, roles and platform identities. See the [organization guide](docs/运行与配置.md#组织与用户管理). Integrate an external SSO broker. Search Markdown or text documents with keyword retrieval.
 
 In **算力拓扑**, select a cluster to focus its servers, click the idle legend to highlight free accelerators, or click a slot to inspect its workload and metrics. The 3D scene groups machines logically. Use **层级拓扑** for the original hierarchy.
 
@@ -84,7 +85,7 @@ node build-demo.mjs
 
 The second command builds a standalone HTML demo. Runtime data, database snapshots and generated demos stay outside Git.
 
-[Installation](UniGPU-Hub-0.10.2-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
+[Installation](UniGPU-Hub-0.12.0-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
 
 See [Contributing](CONTRIBUTING.md), [Code of conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md) and [Changelog](CHANGELOG.md).
 

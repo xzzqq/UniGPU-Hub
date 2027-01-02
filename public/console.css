@@ -375,3 +375,11 @@ html:has(#modal[open]){overflow:hidden}
 }
 @keyframes drawerEnter{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @keyframes drawerShade{from{opacity:0}to{opacity:1}}
+
+/* Keep organization actions together in horizontally scrolling tables. */
+.orgActions{display:inline-flex;align-items:center;gap:14px;white-space:nowrap}
+.orgActions .btn.link{margin:0}
+#modal.drawer .modalfoot .btn.orgDelete{background:#c73542;color:white;border-color:#c73542}
+#modal.drawer .modalfoot .btn.orgDelete:hover{background:#aa2430;border-color:#aa2430}
+#app[data-section="org"] .tabs{gap:clamp(12px,2vw,28px)}
+#app[data-section="org"] .filterfield{width:min(100%,320px)}

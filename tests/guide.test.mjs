@@ -24,7 +24,7 @@ function session(role='admin'){
 
 test('guide walks each workflow without sending mutations and supports previous, return, hide and resume',()=>{
  const g=session();
- for(const [task,expected] of Object.entries({agents:Array(5).fill('agents'),model:['nodes','clusters','repository','engines','model','model','play'],app:['clusters','app','app','app'],lab:['clusters','lab','lab','lab'],cluster:['clusters','topology','nodes'],gateway:['model','gateway','gateway','keys','gateway'],bill:['bill','bill']})){
+ for(const [task,expected] of Object.entries({workflow:[...Array(4).fill('workflow'),'agents'],agents:Array(5).fill('agents'),model:['nodes','clusters','repository','engines','model','model','play'],app:['clusters','app','app','app'],lab:['clusters','lab','lab','lab'],cluster:['clusters','topology','nodes'],gateway:['model','gateway','gateway','keys','gateway'],bill:['bill','bill']})){
   g.click('show');g.click('start-'+task);
   for(const [i,page] of expected.entries()){
    if(i)g.click('next');
@@ -51,7 +51,7 @@ test('guide follows the submitted instance and removes guidance on sign-out',()=
  assert.doesNotMatch(g.html(),/继续向导/);
 });
 test('guide lists only tasks available for the signed-in role',()=>{
- for(const [role,expected] of Object.entries({user:['cluster','lab','app','play','agents','bill'],operator:['model','app','cluster','lab','agents','gateway','bill'],audit:['audit'],security:['users','sso']})){
+ for(const [role,expected] of Object.entries({user:['cluster','lab','app','play','agents','workflow','bill'],operator:['model','app','cluster','lab','agents','workflow','gateway','bill'],audit:['audit'],security:['users','sso']})){
   const g=session(role);g.click('show');
   assert.deepEqual([...g.html().matchAll(/data-guide="start-([a-z]+)"/g)].map(m=>m[1]),expected);
  }
