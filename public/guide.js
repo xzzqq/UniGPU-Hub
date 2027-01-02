@@ -49,6 +49,12 @@ const taskGuide=(()=>{
     step('gateway','获取调用示例','点「接入指南」，使用刚创建的密钥和虚拟模型名发起调用。在调用记录中核对请求结果。',head('routeGuide'))]],
    play:['测试已部署模型','选择模型并发送测试请求','play',[testModel,
     step('play','比较模型回复','选择同一类型的多个在线模型，提交同一个输入，比较各个模型的结果。最多可同时对比3个模型。','#composer')]],
+   workflow:['编排工作流','拖放节点、试运行并关联智能体','cluster',[
+    step('workflow','新建或选择工作流','从空白画布、条件分支或知识问答模板开始。也可以直接使用首次进入时的示例。',head('wfNew'),'新建工作流'),
+    step('workflow','拖放与连线','从左侧拖入节点，拖动节点右侧圆点连到下一步。点击节点可在右侧配置条件、模型和输入输出。','.wfBoard'),
+    step('workflow','检查执行路径','点击「试运行」。对示例分别输入「申请GPU」和「你好」，查看高亮路径和每步输出。','[data-wf="test"]'),
+    step('workflow','发布工作流','点击「发布」生成独立版本。保存草稿不会变更智能体正在使用的版本。','[data-wf="publish"]'),
+    step('agents','关联并调试','选择相同租户的智能体和刚发布的工作流版本，测试对话，保存草稿。在线应用还需重新发布。','#agentWorkflow')]],
    agents:['开发智能体','关联知识与工具，调试并发布','agents',[
     step('agents','选择起始模板','点击「新建智能体」，选择租户、起始模板并填写名称。也可以从已有的草稿继续编辑。',head('agentNew'),'新建智能体'),
     step('agents','配置对话模型','选择本租户的对话模型，设置角色和回答要求。在「模型与会话参数」中修改温度、输出上限和记忆轮数。','[data-ag="model"]'),
@@ -69,7 +75,7 @@ const taskGuide=(()=>{
     step('audit','核对操作详情','按时间顺序检查操作账号、事件和目标对象，清空搜索框可恢复全部记录。','#content .scroll')]]
   };
   const keys=S.me.role==='security'?['users','sso']:S.me.role==='audit'?['audit']:
-   canManage?['model','app','cluster','lab','agents','gateway','bill']:['cluster','lab','app','play','agents','bill'];
+   canManage?['model','app','cluster','lab','agents','workflow','gateway','bill']:['cluster','lab','app','play','agents','workflow','bill'];
   return Object.fromEntries(keys.filter(k=>items[k][3].every(s=>allowed(s.page))).map(k=>[k,items[k]]));
  }
  const compass='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="m16.7 7.3-2.9 6.5-6.5 2.9 2.9-6.5z" stroke-linejoin="round"/><circle cx="12" cy="12" r=".75" fill="currentColor"/></svg>';

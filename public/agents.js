@@ -82,7 +82,7 @@ const agentStudio=(()=>{
   const missing=!modelOptions.some(([id])=>id===c.model);
   const header='<div class="agToolbar panel"><div class="agPick">'+icon('agents',22)+'<select id="agentPick" aria-label="我的智能体" '+(s.busy?'disabled':'')+'>'+options(s.id?menu:[['','新草稿 · '+row(S.tenants,c.tenant).name],...menu],s.id)+'</select><span id="agentStatus">'+(s.dirty?'未保存':'已保存')+'</span></div>'+
    '<div class="agButtons">'+(s.id?btn('删除','agentDelete','','link red','',s.busy?'disabled':''):'')+
-   btn('工作流'+(c.flow?.length?' · '+c.flow.length:''),'centerFlow','cluster','','',locked)+btn('保存草稿','agentSave','','','',locked)+btn('发布版本','agentPublish','upload','primary','',locked)+'</div></div>';
+   btn('保存草稿','agentSave','','','',locked)+btn('发布版本','agentPublish','upload','primary','',locked)+'</div></div>';
   const fields='<div class="agFields"><label>智能体名称<input data-ag="name" maxlength="64" value="'+esc(c.name)+'"></label><label>对话模型<select data-ag="model">'+options(missing?[['','请选择可用模型'],...modelOptions]:modelOptions,c.model)+'</select></label></div>';
   const more='<details class="agParams"><summary>模型与会话参数<span>温度 '+esc(c.temperature)+' · '+esc(c.limit)+' Tokens · '+esc(c.history)+'轮</span></summary><div class="agFields">'+
    [['温度','temperature',0,2,0.1],['最大输出词元','limit',1,8192,1],['历史对话轮数','history',0,10,1],['知识检索 Top K','top',1,5,1]].map(([name,key,min,max,step])=>'<label>'+name+'<input type="number" data-ag="'+key+'" value="'+esc(c[key])+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>').join('')+
@@ -92,14 +92,20 @@ const agentStudio=(()=>{
    return '<button type="button" data-do="agentLink" data-id="'+k+'" class="agResource"><i>'+icon(g,18)+'</i><span><b>'+label+(names.length?' <em>'+names.length+'</em>':'')+'</b><small>'+esc(names.join('、')||hint)+'</small></span>'+icon(names.length?'right':'plus',15)+'</button>';
   }).join('');
   const mode='<label class="agMode">工具调用<select data-ag="mode">'+options([['always','每轮查询'],['auto','模型按需调用']],c.mode)+'</select></label>';
+  const workflows=(S.workflows||[]).filter(w=>w.tenant===c.tenant).flatMap(w=>w.versions.slice().reverse().map(v=>({...v,id:w.id,key:w.id+':'+v.version})));
+  const legacy=c.flow?.length>0,linked=workflows.find(v=>v.id===c.workflow?.id&&v.version===c.workflow?.version);
+  const choices=[['','不关联 · 使用默认对话流程'],...workflows.map(v=>[v.key,v.name+' · v'+v.version])];
+  if(legacy)choices.push(['legacy','保留原版顺序规则']);
+  if(c.workflow&&!linked)choices.push(['missing','关联版本不可用']);
+  const binding='<div class="agBinding"><label>关联工作流<select id="agentWorkflow">'+options(choices,legacy?'legacy':linked?.key||(c.workflow?'missing':''))+'</select></label>'+btn('去编排','wfStudio','cluster')+'</div>';
   const editor='<section class="panel agConfig"><div class="agHead"><h2>智能体编排</h2><span>'+esc(row(S.tenants,c.tenant).name)+'</span></div><fieldset '+locked+'>'+fields+
-   (missing?note('请先部署本租户的对话模型或接入外部模型。'):'')+more+
+   (missing?note('请先部署本租户的对话模型或接入外部模型。'):'')+binding+more+
    '<label class="agPrompt">系统提示词<textarea data-ag="prompt" maxlength="12000" rows="4" placeholder="设定角色、目标与回答要求">'+esc(c.prompt)+'</textarea></label>'+
    '<div class="agLine"><b>知识与工具</b>'+mode+'</div><div class="agResources">'+resources+'</div></fieldset></section>';
   const external=models(c.tenant).some(j=>j.id===c.model&&j.external);
   const hasMcp=tools(c,'mcp').some(t=>c.tools.includes(t.key));
-  const remote=external||hasMcp;
-  const confirm=remote&&!S.demo?'<label class="agConsent"><input type="checkbox" id="agentConsent">允许将'+(external?'会话、技能、知识片段及查询结果发送给外部模型':'查询内容发送给MCP服务')+(external&&hasMcp?'，并向MCP服务发送查询':'')+'</label>':'';
+  const remote=external||hasMcp||linked?.remote;
+  const confirm=remote&&!S.demo?'<label class="agConsent"><input type="checkbox" id="agentConsent">允许将'+(linked?.remote?'工作流相关数据发送给外部模型或MCP服务':external?'会话、技能、知识片段及查询结果发送给外部模型':'查询内容发送给MCP服务')+(external&&hasMcp?'，并向MCP服务发送查询':'')+'</label>':'';
   const chat='<section class="panel agPreview"><div class="agHead"><h2>对话调试</h2><div class="agTabs">'+btn('草稿','agentVersion','','link '+(!s.view?'agChosen':''),'draft')+(s.version?btn('已发布 v'+s.version,'agentVersion','','link '+(s.view?'agChosen':''),'published'):'')+'</div>'+ib('refresh','agentClear','清空对话')+'</div>'+
    (s.view?'<div class="agNotice">正在测试已发布快照。切回草稿可继续编辑。</div>':'')+
    '<div id="agentThread" role="log" aria-live="polite">'+thread()+'</div>'+
@@ -114,7 +120,7 @@ const agentStudio=(()=>{
   return s.chat.map(m=>{
    if(m.role==='user')return '<div class="agAsk">'+esc(m.content)+'</div>';
    if(m.error)return '<div class="agProblem">'+esc(m.error)+'</div>';
-   const info=(m.steps||[]).map(esc).concat(m.skills.map(x=>'Skill · '+esc(x))).concat(m.sources.map((d,i)=>'['+(i+1)+'] '+esc(d.book)+' / '+esc(d.name)+'<p>'+esc(d.content)+'</p>'),
+   const info=(m.path?.length?m.path.map((p,i)=>esc(m.steps[i])+'<p>'+esc(p.output)+'</p>'):(m.steps||[]).map(esc)).concat(m.skills.map(x=>'Skill · '+esc(x))).concat(m.sources.map((d,i)=>'['+(i+1)+'] '+esc(d.book)+' / '+esc(d.name)+'<p>'+esc(d.content)+'</p>'),
     m.trace.map(t=>esc(t.name)+' · '+t.ms+'ms<p>'+esc(t.content)+'</p>'));
    return '<div class="agReply"><strong>'+icon('agents',16)+esc(m.model)+'</strong><div>'+esc(m.content)+'</div><details><summary>执行详情 · '+m.ms+'ms · '+(m.usage.input+m.usage.output)+' Tokens</summary><small>模型调用 '+m.usage.calls+' 次，输入 '+m.usage.input+'，输出 '+m.usage.output+'</small>'+
     info.map(x=>'<div>'+x+'</div>').join('')+'</details></div>';
@@ -125,6 +131,13 @@ const agentStudio=(()=>{
   if(!$('#agentComposer'))return;
   requestAnimationFrame(avoidComposer);
   const s=state,c=current();
+  $('#agentWorkflow').onchange=e=>{
+   if(s.view||s.busy)return;
+   const [id,version]=e.target.value.split(':');
+   const v=S.workflows?.find(w=>w.id===id&&w.tenant===c.tenant)?.versions.find(v=>v.version===+version);
+   if(v)c.workflow={id,version:v.version,name:v.name};else delete c.workflow;
+   c.flow=[];s.chat=[];s.touched=true;update();refresh();
+  };
   $('.agParams').ontoggle=avoidComposer;
   $('#agentPick').onchange=e=>{
    const id=e.target.value;e.target.value=s.id;
@@ -240,20 +253,19 @@ const agentStudio=(()=>{
   agentVersion:k=>{if(!state.busy&&state.view!==(k==='published')){state.view=k==='published';state.chat=[];state.question='';refresh()}},
   agentExample:q=>{state.question=q;$('#agentQuestion').value=q;$('#agentQuestion').focus()}
  });
- function edit(id,flow=false){
+ function chooseWorkflow(tenant){
   const open=()=>{
-   if(id)load(row(S.agents,id));
-   else if(!state)return go('agents');
-   if(!flow)return go('agents');
-   appCenter.flow(state.draft,nodes=>{
-    state.draft.flow=nodes;state.dirty=state.touched=true;state.chat=[];modal.close();
-    if(page==='agents')refresh();else go('agents');
-    toast('已应用流程，请保存草稿或发布版本');
-   });
+   if(state?.tenant!==tenant)reset();
+   if(state)state.view=false;
+   scope=tenant;go('agents');
+   toast('选择智能体和工作流版本，调试后保存草稿');
   };
-  if(id&&state&&state.id!==id)return discard(open);
-  if(id&&state?.id===id){state.view=false;if(!flow)return go('agents');id=''}
+  if(state&&state.tenant!==tenant)return discard(open);
   open();
  }
- return {page:pageView,mount,reset,switchScope,edit,skills,startNew:()=>{pendingNew=true}};
+ function edit(id){
+  if(id===state?.id){state.view=false;return go('agents')}
+  discard(()=>{load(row(S.agents,id));go('agents')});
+ }
+ return {chooseWorkflow,tenant:()=>state.tenant,workflow:()=>current().workflow?.id,page:pageView,mount,reset,switchScope,edit,skills,startNew:()=>{pendingNew=true}};
 })();

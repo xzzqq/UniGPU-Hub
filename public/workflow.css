@@ -1,0 +1,74 @@
+.wf,.agBinding{--paper:var(--layer,#fff)}
+.wf{border-radius:15px;overflow:hidden;background:var(--paper);border:1px solid var(--line);color:var(--ink);box-shadow:0 3px 12px #24476606;min-width:0}
+.wfBar,.wfControls,.wfPalette button,.wfNode>div,.wfSide header,.wf i,.agBinding{display:flex;align-items:center;gap:9px}
+.wfBar{padding:13px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.wfBar select{width:clamp(130px,16vw,240px);font-weight:500}
+.wfBar label{display:grid;margin-right:auto;gap:2px;min-width:145px;flex:1}
+.wfBar input{font-size:16px;font-weight:650;padding:0 6px;height:24px;border:1px solid transparent;max-width:350px;background:transparent;box-shadow:none;width:100%;color:var(--ink)}
+.wfBar input:hover,.wfBar input:focus{border-color:var(--line)}
+.wfBar small,.wfPalette small,.wfTip{color:var(--sub);font-size:12px;font-weight:400;margin-left:7px}
+.wfBody{height:max(545px,calc(100dvh - 248px));display:flex;position:relative}
+.wfBoard{position:relative;isolation:isolate;overflow:hidden;flex:1;background:radial-gradient(#a4b7c665 .9px,transparent 1px) 0 0/19px 19px,#f5f8fb;touch-action:none;cursor:grab;user-select:none;outline:none}
+.night .wfBoard{background-color:#172434}
+.night .wf,.night .agBinding{--paper:#202e40}
+.wfWorld{position:absolute;top:0;left:0;transform-origin:0 0;z-index:0}
+.wfEdges{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:#94a9be;stroke-width:2.3;pointer-events:none}
+.wfEdges .hit{pointer-events:stroke;stroke:transparent;stroke-width:14px;cursor:pointer}
+.wfEdges .hit:hover{stroke:#e1546344}
+.wfEdges .yes{stroke:#46b390}.wfEdges .no{stroke:#ad8ae3}
+.wfEdges .on,.wfEdges .pending{stroke:#05987f;stroke-width:3}
+.wfEdges .pending{stroke-dasharray:6 4}
+.wfPalette,.wfControls,.wfNode,.wfGhost{position:absolute;border-radius:13px;background:var(--paper);border:1px solid #8d9eb340;box-shadow:0 5px 16px #263b5910,0 2px 4px #263b5906;cursor:default}
+.wfPalette{top:18px;left:17px;padding:14px 8px;width:154px}
+.wfPalette strong{font-size:13px;display:block;margin:1px 9px 10px}
+.wfPalette small{display:block;margin:10px 0 0;text-align:center;padding:11px 0 0;border-top:1px solid var(--line)}
+.wfPalette button{color:inherit;font-size:13px;cursor:grab;width:100%;border-radius:8px;background:none;padding:8px;border:0;white-space:nowrap}
+.wfPalette button:hover,.wfControls button:hover{background:var(--soft)}
+.wfPalette b{margin-left:auto;color:#a6b4c2;font-size:16px}
+.wf i{color:var(--t);background:color-mix(in srgb,var(--t) 12%,transparent);height:29px;width:29px;flex-shrink:0;justify-content:center;border-radius:8px}
+.wfNode{width:204px;padding:12px;cursor:grab;border:1.5px solid #c8d5e1}
+.wfNode:active,.wfBoard:active{cursor:grabbing}
+.wfNode.selected,.wfNode:hover{border-color:var(--blue);box-shadow:0 0 0 3px #008e831b,0 7px 16px #2243630f}
+.wfNode.visited{border:2px solid #11a488}
+.wfNode em{margin-left:auto;font-style:normal;color:#079475;font-size:12px;white-space:nowrap}
+.wfNode strong,.wfNode small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wfNode strong{font-size:15px}
+.wfNode small{font-size:13px;background:#8397b414;color:var(--sub);padding:5px 8px;border-radius:6px;display:block;margin-top:8px;line-height:16px}
+.wfNode:has(.yes) small{margin-top:3px;background:none;padding:3px 0}
+.wfPort{position:absolute;display:block;top:50%;right:-7px;width:12px;height:12px;transform:translateY(-50%);background:#fff;border:2.5px solid #6685ab;border-radius:50%;cursor:crosshair}
+.wfPort:after{content:"";position:absolute;inset:-8px;border-radius:50%}
+.wfPort.in{left:-7px}
+.wfPort.chosen,.wfPort:hover{background:#179382;border-color:white;box-shadow:0 0 0 4px #0e9a8661}
+.wfPort.yes{top:77px;border-color:#29a680;color:#17836a}
+.wfPort.no{top:107px;border-color:#946bd4;color:#875dc5}
+.wfPort span{position:absolute;right:16px;top:-7px;white-space:nowrap;font-size:12px;line-height:20px}
+.wfGhost{position:fixed;transform:translate(-50%,-50%);padding:14px 22px;pointer-events:none;border:2px solid var(--blue);z-index:10}
+.wfControls{bottom:17px;left:17px;gap:1px;padding:4px;max-width:calc(100% - 34px);flex-wrap:wrap}
+.wfControls .btn{font-size:13px;padding:0 9px;border:0;box-shadow:none;background:none;height:32px;min-height:0}
+.wfControls .btn:nth-child(-n+3),.wfControls .btn:nth-child(5){font-size:18px}
+#wfZoom{font-size:12px;min-width:42px;text-align:center}
+.wfTip{position:absolute;bottom:30px;right:142px;pointer-events:none}
+.wfSide{width:min(312px,35%);padding:18px 20px 70px;overflow:auto;border-left:1px solid var(--line);background:var(--paper)}
+.wfSide header{font-size:16px;font-weight:650;margin-bottom:14px}
+.wfSide header button{margin-left:auto;font-size:22px}
+.wfSide label,.agBinding label{display:grid;gap:6px;font-size:13px;margin-bottom:15px;color:var(--ink);min-width:0}
+.wfSide :is(input,select,textarea),.agBinding select{min-width:0;width:100%;font-size:13px}
+.wfSide .wfConsent{display:block}
+.wfSide .wfConsent input{width:auto}
+.wfSide p,.wfOutput,.wfSide details{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7;color:var(--sub)}
+.wfOutput{padding:12px;color:var(--ink);background:var(--soft);border-radius:9px}
+.wfSide summary{cursor:pointer;color:var(--ink);padding:5px 0}
+.wfSide h4{margin:20px 0 8px}
+.agBinding{align-items:end;margin:12px 0}
+.agBinding label{flex:1;margin:0}
+@media(max-width:1160px){.wfTip{display:none}.wfPalette{width:57px}.wfPalette :is(strong,small,span,b){display:none}.wfPalette button{padding:7px 5px}.wfSide{width:275px}}
+@media(max-width:800px){.wfSide{position:absolute;inset:0 0 0 auto;width:min(300px,90%);box-shadow:-6px 0 28px #182c4814}.wfBar label{min-width:50%}.wfBar{padding:11px}.wfControls{left:7px;max-width:calc(100% - 14px)}.wfControls .btn{padding:0 6px}}
+
+.wfBoard.testing .wfPalette{display:none}
+.wfBoard.testing .wfWorld{pointer-events:none}
+.wfBoard.testing .wfEdges .hit{pointer-events:none}
+.wfSide header{position:static;height:auto;min-height:0;padding:0 0 10px;box-shadow:none}
+.wfSide .btn.primary{width:100%;margin-top:8px}
+.wfSide p.red{color:#cc3e46}
+.wfBoard.testing .wfTip{display:none}
+@media(max-width:1380px){.wfTip{display:none}}

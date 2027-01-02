@@ -7,7 +7,7 @@ const stamp=t=>new Date(t+28800000).toISOString().slice(0,19).replace('T',' ');
 const nowDay=()=>stamp(Date.now()).slice(0,10);
 const sum=(rows,f)=>rows.reduce((a,x)=>a+f(x),0);
 const row=(rows,id)=>rows.find(x=>x.id===id)||{};
-const tenantName=id=>esc(row(S.tenants,id).name||'平台');
+const tenantName=id=>esc(row(S.tenants,id).name||(S.retiredTenants?.[id]?S.retiredTenants[id]+'（已删除）':'平台'));
 const modelName=id=>esc(row(S.clusters,id).name||'未分配');
 const status=(v)=>{const [name,style]=({running:['运行中','ok'],pending:['部署中','warn'],failed:['部署失败','bad'],stopping:['停止中','warn'],stopped:['已停止','muted'],online:['在线','ok'],offline:['离线','bad'],paused:['暂停调度','warn'],ready:['正常','ok'],partial:['部分离线','warn'],wait:['待接入','muted']})[v]||[v,'muted'];return `<span class="status ${style}"><i></i>${esc(name)}</span>`};
 const btn=(label,action,ico='',cls='',id='',extra='')=>`<button type="button" class="btn ${cls}" data-do="${action}" data-id="${esc(id)}" ${extra}>${ico?icon(ico,16):''}${label}</button>`;
@@ -40,7 +40,7 @@ async function api(path,body){
  return data;
 }
 async function showLogin(){
- agentStudio.reset();taskGuide.reset();
+ agentStudio.reset();workflowStudio.reset();taskGuide.reset();
  fleet3D.unmount();
  info=await api('info');
  app.innerHTML=loginScreen(info);
@@ -74,7 +74,7 @@ async function init(){
   info=await api('info');
   if(!info.authenticated)return showLogin();
   try{S=await api('state')}catch{return showLogin()}
-  agentStudio.reset();taskGuide.reset();fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
+  agentStudio.reset();workflowStudio.reset();taskGuide.reset();fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
  }catch(e){app.innerHTML='<div class="empty">'+esc(e.message)+' '+btn('重新连接','retry')+'</div>'}
 }
 function navigate(){
@@ -87,6 +87,7 @@ function go(k){if(location.hash==='#'+k)navigate();else location.hash=k}
 window.addEventListener('hashchange',navigate);
 async function reload(redraw=true){
  const data=await api('state');if(!S)return;S=data;lastUpdate=Date.now();
+ if(scope&&!S.tenants.some(t=>t.id===scope))scope='';
  if(redraw)render();
 }
 // The sidebar owns its scroll position. Keep it mounted while the workspace changes.
@@ -127,8 +128,8 @@ function render(){
 }
 function renderContent(){
  fleet3D.unmount();
- const actions={skills:['新建技能','centerSkill'],myApps:['新建智能体','centerNew'],agents:['新建智能体','agentNew'],templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?['新建部门','dept']:admin()?['创建租户','tenant']:null};
- const act=actions[page],showScope=S.tenants.length>1&&!['org','settings','audit','play'].includes(page)&&!bookId;
+ const actions={workflow:['新建工作流','wfNew'],skills:['新建技能','centerSkill'],myApps:['新建智能体','centerNew'],agents:['新建智能体','agentNew'],templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?(manage()?['新建部门','dept']:null):admin()?['创建租户','tenant']:null};
+ const act=actions[page],showScope=S.tenants.length>1&&!['workflow','org','settings','audit','play'].includes(page)&&!bookId;
  app.dataset.section=page;
  const book=bookId?row(S.books,bookId):null;
  $('#heading').innerHTML=`<div class="headingLeft">${bookId?ib('back','backBooks','返回知识库'):''}<h1>${bookId?esc(book.name):pages[page]}</h1>${page==='home'?`<small class="ago">${icon("clock",13)} ${stamp(lastUpdate).slice(11)} 更新</small>`:''}</div>
@@ -291,11 +292,63 @@ function keysPage(){
  table(['名称','密钥前缀','租户','授权范围','创建时间','操作'],scoped(S.keys).map(k=>[esc(k.name),esc(k.prefix)+'••••••',tenantName(k.tenant),k.grants?(k.grants.type==='route'?'路由 · ':'服务 · ')+k.grants.ids.map(id=>esc(row(k.grants.type==='route'?S.routes:S.jobs,id).name||'已失效')).join('、'):'全部模型',stamp(k.created),link('撤销','revoke',k.id,'red')]),'暂无密钥，创建后仅显示一次完整内容'));
 }
 function orgPage(){
- const tabs=[['tenants','租户管理'],['depts','部门管理'],...(['security','admin'].includes(S.me.role)?[['users','用户管理']]:[])];
- const content=orgTab==='tenants'?table(['租户名称','节点数','集群数','已分配 / GPU配额','操作'],S.tenants.map(t=>[esc(t.name),S.nodes.filter(n=>n.tenant===t.id).length,S.clusters.filter(c=>c.tenant===t.id).length,bar(sum(S.jobs.filter(j=>j.tenant===t.id&&j.status!=='stopped'),j=>j.gpu),t.quota),admin()?link('调整配额','quota',t.id):'只读'])):
- orgTab==='depts'?table(['部门名称','所属租户'],S.depts.map(d=>[esc(d.name),tenantName(d.tenant)])):
- table(['用户名称','登录账号','所属租户','所属部门','角色','认证方式','状态','操作'],S.users.map(u=>[esc(u.name),esc(u.account),tenantName(u.tenant),esc(row(S.depts,u.dept).name||'—'),esc(S.roles[u.role]),u.sso?'SSO':'本地账号',u.disabled?'已停用':'正常',S.me.role==='security'&&S.me.id!==u.id?link(u.disabled?'启用':'停用','toggleUser',u.id):'—']));
- return panel('',`<div class="tabs">${tabs.map(([k,n])=>btn(n,'tab','',orgTab===k?'chosen':'',k)).join('')}</div>`+content+(orgTab==='users'&&admin()?'<p class="explain">账号创建和停用由安全管理员负责。</p>':''));
+ const security=S.me.role==='security';
+ const tabs=[['tenants','租户管理'],['depts','部门管理'],...(security||admin()?[['users','用户管理']]:[])];
+ const actions=(kind,id,extra='')=>'<div class="orgActions">'+link('编辑','edit'+kind,id)+extra+link('删除','delete'+kind,id,'red')+'</div>';
+ const tenantOf=x=>row(S.tenants,x.tenant).name;
+ const memberCount=(field,id)=>S.users.filter(x=>x[field]===id).length;
+ const showMembers=admin()||security;
+ let content;
+ if(orgTab==='tenants'){
+  content=tools('搜索租户名称')+table(['租户名称','部门数',...(showMembers?['用户数']:[]),...(security?[]:['节点数','集群数','已分配 / GPU配额']),...(admin()?['操作']:[])],
+   S.tenants.filter(t=>match(t.name)).map(t=>[esc(t.name),S.depts.filter(d=>d.tenant===t.id).length,...(showMembers?[memberCount('tenant',t.id)]:[]),
+    ...(security?[]:[S.nodes.filter(n=>n.tenant===t.id).length,S.clusters.filter(c=>c.tenant===t.id).length,bar(sum(S.jobs.filter(j=>j.tenant===t.id&&j.status!=='stopped'),j=>j.gpu),t.quota)]),
+    ...(admin()?[actions('Tenant',t.id)]:[])]),'没有匹配的租户');
+ }else if(orgTab==='depts'){
+  content=tools('搜索部门或租户名称')+table(['部门名称','所属租户',...(showMembers?['成员数']:[]),...(admin()?['操作']:[])],
+   S.depts.filter(d=>match(d.name,tenantOf(d))).map(d=>[esc(d.name),tenantName(d.tenant),...(showMembers?[memberCount('dept',d.id)]:[]),...(admin()?[actions('Dept',d.id)]:[])]),'没有匹配的部门');
+ }else{
+  const controls=x=>{
+   if(x.id===S.me.id)return tag('当前账号','muted');
+   if(!security&&!x.tenant)return '<span class="hint">由安全管理员管理</span>';
+   return actions('User',x.id,security?link(x.disabled?'启用':'停用','toggleUser',x.id):'');
+  };
+  content=tools('搜索姓名、账号、租户或部门')+table(['用户名称','登录账号','所属租户','所属部门','角色','认证方式','状态','操作'],
+   S.users.filter(x=>match(x.name,x.account,tenantOf(x),row(S.depts,x.dept).name,S.roles[x.role])).map(x=>[
+    esc(x.name),esc(x.account),tenantName(x.tenant),esc(row(S.depts,x.dept).name||'—'),esc(S.roles[x.role]),x.sso?'SSO':'本地账号',
+    x.disabled?tag('已停用','muted'):status('ready'),controls(x)]),'没有匹配的用户');
+  if(admin())content+='<p class="explain">可修改租户用户的姓名和部门，也可删除账号。创建账号、启停、角色分配和平台账号管理由安全管理员负责。</p>';
+ }
+ return panel('',`<div class="tabs">${tabs.map(([k,n])=>btn(n,'tab','',orgTab===k?'chosen':'',k)).join('')}</div>`+content);
+}
+function editOrganization(kind,id){
+ const x=row(S[kind],id);
+ const submit=(action,b)=>change(action,{...b,id});
+ if(kind==='tenants'){
+  const used=sum(S.jobs.filter(j=>j.tenant===id&&j.status!=='stopped'),j=>j.gpu);
+  return pop('编辑租户',input('租户名称','name',x.name)+integer('GPU配额（张）','quota',x.quota,Math.ceil(used))+
+   note('已分配 '+gpuQty(used)+' 张卡。修改名称不会改变租户ID或资源归属。'),b=>submit('editTenant',b),'保存修改');
+ }
+ if(kind==='depts')return pop('编辑部门',detail([['所属租户',tenantName(x.tenant)]])+input('部门名称','name',x.name)+
+  note('更名后保留现有成员和应用授权。'),b=>submit('editDept',b),'保存修改');
+ const roleEdit=x.tenant&&S.me.role==='security';
+ const summary=detail([['登录账号',esc(x.account)],['所属租户',tenantName(x.tenant)],...(!roleEdit?[['权限角色',esc(S.roles[x.role])]]:[]),['认证方式',x.sso?'单点登录':'本地密码']]);
+ const fields=input('用户姓名','name',x.name)+(x.tenant?pick('所属部门','dept',pairs(S.depts.filter(d=>d.tenant===x.tenant)),x.dept):'')+
+  (roleEdit?pick('权限角色','role',['operator','user'].map(k=>[k,S.roles[k]]),x.role):'');
+ return pop('编辑用户',summary+fields+(x.tenant?note('更换部门或角色会退出该用户的现有会话，并撤销其平台和应用密钥。仅改姓名不影响登录。'):''),
+  b=>submit('editUser',b),'保存修改');
+}
+function deleteOrganization(kind,id){
+ const x=row(S[kind],id);
+ const [label,action]=({tenants:['租户','deleteTenant'],depts:['部门','deleteDept'],users:['用户','deleteUser']})[kind];
+ const summary=detail([[label+'名称',esc(x.name)],...(kind==='users'?[['登录账号',esc(x.account)],['权限角色',esc(S.roles[x.role])]]:[]),
+  ...(kind!=='tenants'?[['所属租户',tenantName(x.tenant)]]:[])]);
+ const blocks=Object.entries(S.orgReferences?.[kind]?.[id]||{});
+ if(blocks.length)return pop('暂时无法删除'+label,summary+note('请先处理以下关联项，再重新尝试删除。')+
+  '<section class="drawerGroup"><h3>关联项</h3>'+detail(blocks)+'</section>');
+ const warning=kind==='users'?'该账号将无法登录，所有会话和密钥将失效。':'删除后无法恢复。';
+ const f=pop('删除'+label,summary+note(warning+'历史账单和审计记录会保留。'),()=>change(action,{id}),'确认删除');
+ f.querySelector('[type="submit"]').classList.add('orgDelete');
 }
 function auditPage(){
  return panel('最近1000条操作',tools('搜索账号、操作或对象')+table(['时间','操作账号','事件','对象'],S.events.filter(e=>match(e.actor,e.action,e.target)).map(e=>[stamp(e.time),esc(e.actor),esc(e.action),esc(e.target)])));
@@ -303,7 +356,7 @@ function auditPage(){
 const detail=items=>`<dl>${items.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 function settingsPage(){
  return providerPanel()+`<div class="bookgrid">${panel('运行环境',detail([['版本','UniGPU-Hub v'+esc(info.version)],['运行模式',S.demo?'本机演示 · 模拟工作负载':'实际接入 · Agent上报'],['管理端',esc(location.origin)],['部署方式','管理端与Agent可同机或分离运行'],['企业单点登录',S.demo?'模拟认证配置':S.sso?'已启用可信身份代理':'未配置'],['计费口径','对话和向量化按词元计费，图片、视频和重排按次计费'],['接入文档',link('查看使用指南','help')]]))}
- ${panel('账户与权限',detail([['当前账号',esc(S.me.account)],['身份',esc(S.roles[S.me.role])],['租户',tenantName(S.me.tenant)],['系统管理员','维护资源、租户及配额'],['安全管理员','创建账号、分配角色、配置单点登录'],['审计管理员','查阅操作日志，无资源变更权限'],['账户操作',(S.me.sso?'':link('修改密码','password'))+link('退出登录','logout','', 'red')]]))}</div>`;
+ ${panel('账户与权限',detail([['当前账号',esc(S.me.account)],['身份',esc(S.roles[S.me.role])],['租户',tenantName(S.me.tenant)],['系统管理员','管理资源、租户、部门和租户成员'],['安全管理员','创建和启停账号、分配角色、管理平台账号和单点登录'],['审计管理员','查阅操作日志，无资源变更权限'],['账户操作',(S.me.sso?'':link('修改密码','password'))+link('退出登录','logout','', 'red')]]))}</div>`;
 }
 const input=(label,name,val='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(val)}" required ${extra}></label>`;
 const pick=(label,name,items,val='')=>`<label>${label}<select required name="${name}">${options(items,val)}</select></label>`;
@@ -346,6 +399,7 @@ async function change(action,values={}){
  if(action==='password'){modal.close();await logout();return}
  if(action==='deleteBook')bookId='';
  taskGuide.submitted(action,values,r);
+ if(S.demo&&['user','toggleUser','editUser','deleteUser'].includes(action))info=await api('info');
  modal.close();await reload();
  if(r.secret)secretBox(action,r);else toast('操作成功');
 }
@@ -521,6 +575,12 @@ async function act(a,id){
  case 'jobInfo':jobInfo(id);break;
  case 'billInfo':billInfo(id);break;
  case 'user':userForm();break;
+ case 'editTenant':return editOrganization('tenants',id);
+ case 'editDept':return editOrganization('depts',id);
+ case 'editUser':return editOrganization('users',id);
+ case 'deleteTenant':return deleteOrganization('tenants',id);
+ case 'deleteDept':return deleteOrganization('depts',id);
+ case 'deleteUser':return deleteOrganization('users',id);
  case 'chat':chat(id);break;
  case 'bookInfo':modal.close();if(page!=='books'){history.pushState(null,'','#books');page='books'}bookId=id;render();break;
  case 'backBooks':bookId='';renderContent();break;
@@ -542,7 +602,7 @@ async function act(a,id){
  case 'export':location.href='/api/export?'+new URLSearchParams({...billFilter,tenant:scope});break;
  case 'copy':try{await navigator.clipboard.writeText($('#copytext').innerText);const b=$('[data-do="copy"]');b.textContent='已复制'}catch{const r=document.createRange();r.selectNodeContents($('#copytext'));getSelection().removeAllRanges();getSelection().addRange(r);$('#form .error').textContent='已选中，请按Ctrl+C复制'}break;
  case 'example':pop('调用示例','<pre id="copytext">'+esc(`curl ${location.origin}/v1/chat/completions \\\n -H "Authorization: Bearer $UNIGPU_API_KEY" \\\n -H "Content-Type: application/json" \\\n -d '${JSON.stringify({model:scoped(S.routes).find(r=>r.enabled)?.name||scoped(S.jobs).find(j=>j.kind==='model'&&!S.managedTenants.includes(j.tenant)&&(!j.task||j.task==='chat'))?.name||'虚拟模型名',messages:[{role:'user',content:'你好'}],stream:false})}'`)+'</pre>'+btn('复制','copy','copy')+note('将环境变量UNIGPU_API_KEY设为已创建的密钥，model填写同租户已启用的虚拟模型名。未开通网关的租户仍使用原服务名。'));break;
- case 'tab':orgTab=id;renderContent();break;
+ case 'tab':orgTab=id;keyword='';renderContent();break;
  case 'prev':pageIndex--;renderContent();break;
  case 'next':pageIndex++;renderContent();break;
  case 'resetBill':billFilter={};pageIndex=1;renderContent();break;
