@@ -25,7 +25,7 @@ const taskGuide=(()=>{
     node,cluster('MaaS'),
     step('repository','准备模型文件','点击「按ID同步」，填写ModelScope模型ID和版本，核对清单后确认同步。也可用「上传模型」导入本地文件。等版本就绪后继续。',head('repoDirect')),
     step('engines','选择推理引擎','点击「拉取镜像」，选择MaaS集群里的节点、引擎及版本，等待镜像就绪。已有兼容镜像可以跳过。',head('engineNew'),'拉取'),
-    step('model','配置并部署模型','点击「部署模型」，填写服务名，选择MaaS集群、仓库版本和推理引擎。配置整卡或vGPU、内存与推理参数，核对后确认部署。',head('deploy'),'部署模型服务'),
+    step('model','配置并部署模型','点击「部署模型」，选择集群、模型版本和推理引擎，核对自动生成的服务名。按需选择整卡或vGPU，展开「主机资源」「引擎启动参数」和「计费单价」可修改默认值。',head('deploy'),'部署模型服务'),
     checkJob('model'),testModel]],
    app:['部署Docker应用','用镜像发布Web服务','app',[
     cluster('GPU'),
@@ -43,7 +43,7 @@ const taskGuide=(()=>{
     step('lab','进入JupyterLab','在实例行点击「进入JupyterLab」。将代码和数据保存到持久化目录 /home/jovyan/work，避免停止实例后丢失。',locate('open'))]],
    gateway:['发布模型API','创建路由、测试并授权密钥','gateway',[
     step('model','确认有可用的对话模型','检查模型服务是否运行，也可以使用已启用的外部对话模型。请记住模型所属租户。',locate('jobInfo')),
-    step('gateway','新建模型路由','点击「新建路由」，选择相同租户，填写对外的虚拟模型名。首次可选直连并勾选一个模型，按需配置限流与配额。',head('routeNew'),'新建'),
+    step('gateway','新建模型路由','点击「新建路由」，选择相同租户和虚拟模型名。也可从模型服务行的「更多」创建路由，自动带入模型。首次可选直连并勾选一个模型，按需配置限流与配额。',head('routeNew'),'新建'),
     step('gateway','验证目标模型','在路由列表找到刚建立的路由，点击「测试」，提交简短问题，核对命中的上游和返回结果。',locate('routeTest')),
     step('keys','签发API密钥','点击「创建密钥」，选择相同租户和「指定模型」，只勾选所需路由。创建后立即妥善保存密钥。',head('key'),'创建API密钥'),
     step('gateway','获取调用示例','点「接入指南」，使用刚创建的密钥和虚拟模型名发起调用。在调用记录中核对请求结果。',head('routeGuide'))]],

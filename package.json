@@ -1,6 +1,6 @@
 {
   "name": "unigpu-hub",
-  "version": "0.12.0",
+  "version": "0.14.0",
   "description": "Self-hosted GPU management, model serving and AI gateway for local and cloud inference",
   "private": true,
   "license": "MIT",
@@ -10,6 +10,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "start:ha": "node ops/ha.mjs",
+    "bench:scheduler": "node ops/bench-scheduler.mjs",
     "agent": "node agent.mjs",
     "demo:build": "node build-demo.mjs",
     "release:build": "node ops/package.mjs",

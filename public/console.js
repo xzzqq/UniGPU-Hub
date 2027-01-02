@@ -118,7 +118,7 @@ function gatewayPage(){
   body=table(['虚拟模型 / 租户','路由策略','上游模型','当前RPM / 上限','状态','操作'],list.map(r=>[name(r),policyBadge(r),
     `<div class="targets">${r.targets.slice(0,3).map(t=>{const j=row(allModels(),t.id);return `<span><i class="dot ${active(j)?'':'gray'}"></i>${esc(j.name)}${j.external?'<small> · '+esc(cloudLabel(j.provider))+'</small>':''}${r.policy==='weight'?'<small> ×'+t.weight+'</small>':''}</span>`}).join('')}${r.targets.length>3?link('+'+(r.targets.length-3),'routeInfo',r.id):''}</div>`,
     quotaMeter(r.stats.lastMinute,r.rpm,''),routeStatus(r),
-    (r.enabled?link('测试','routeTest',r.id):'')+link('编辑','routeEdit',r.id)+link(r.enabled?'停用':'启用','routeSwitch',r.id)+(!r.enabled?link('删除','routeDelete',r.id,'red'):'')]),'暂无匹配路由');
+    (r.enabled?link('测试','routeTest',r.id):link('启用','routeSwitch',r.id))+workspace.more(r.name+'的更多操作',link('编辑','routeEdit',r.id)+(r.enabled&&manage()?link('创建密钥','routeKey',r.id):'')+(r.enabled?link('停用','routeSwitch',r.id,'red'):link('删除','routeDelete',r.id,'red')))]),'暂无匹配路由');
  }
  return stats+panel('',tabs+filters+body,'','gatePanel gate-'+gatewayTab)+`<div class="footnote">${icon('guide',15)} 统计时间采用北京时间。网关仅统计虚拟模型调用，包含路由测试，不含试验场。${btn('查看接入方式','routeGuide','','link')}</div>`;
 }
@@ -172,7 +172,7 @@ function routeInfo(key){
   table(['上游模型','当前并发','平滑响应时间','健康状态'],r.targets.map(t=>{
    const h=x.health[t.id],j=row(allModels(),t.id);
    return [esc(j.name),h?.active||0,h?.latency?h.latency+'ms':'—',!active(j)?status('offline'):h?.until>Date.now()?tag('近期失败','orange'):status('online')];
-  }))+`<div class="actions">${btn('调用示例','routeGuide','guide','',key)}${btn('编辑策略','routeEdit','pencil','',key)}${r.enabled?btn('测试路由','routeTest','start','primary',key):''}</div>`);
+  }))+`<div class="actions">${btn('调用示例','routeGuide','guide','',key)}${btn('编辑策略','routeEdit','pencil','',key)}${r.enabled&&manage()?btn('创建密钥','routeKey','key','',key):''}${r.enabled?btn('测试路由','routeTest','start','primary',key):''}</div>`);
 }
 function testRoute(key){
  const r=routeById(key);
@@ -221,7 +221,9 @@ function trafficView(routes){
    if(Number.isFinite(l.ttft))first.push(l.ttft);
  }
  first.sort((a,b)=>a-b);
- const pct=v=>first.length?fmt(first[Math.ceil(first.length*v)-1])+'ms':'—';
+ const remote=S.latency?.find(x=>x.id===(facet||scope||'*'));
+ const samples=remote?.count??first.length;
+ const pct=v=>remote?fmt(remote.values[[.5,.95,.99].indexOf(v)])+'ms':first.length?fmt(first[Math.ceil(first.length*v)-1])+'ms':'—';
  const key=trafficMetric,max=4*Math.ceil(Math.max(1,...series.map(t=>t[key]))/4);
  const sorted=[...hits.entries()].sort((a,b)=>b[1]-a[1]);
  const total=sum(series,t=>t.calls);
@@ -230,7 +232,7 @@ function trafficView(routes){
  <div class="meterChart">${[0,25,50,75,100].map(v=>`<div class="gridline" style="bottom:${v}%"><span>${compactValue(max*v/100)}</span></div>`).join('')}
  ${series.map((t,i)=>`<div class="barItem" tabindex="0"><i style="height:${t[key]*100/max}%"></i><small>${i%4?'':stamp(t.time).slice(11,16)}</small><b>${stamp(t.time).slice(5,16)}　${fmt(t[key])}</b></div>`).join('')}</div></div>
  <div><h3>上游模型请求占比</h3>${sorted.length?`<div class="leaders">${sorted.slice(0,5).map(([k,v],i)=>`<div><span><i style="background:${colors[i]}"></i>${esc(k)}<b>${fmt(v)}</b><small>${fmt(100*v/total)}%</small></span><div class="meter"><i style="width:${100*v/total}%;background:${colors[i]}"></i></div></div>`).join('')}</div>`:blank('所选路由暂无调用')}</div></div>
- <div class="latency">${icon('clock',17)} 流式首词延迟 <b>P50　${pct(.5)}</b><b>P95　${pct(.95)}</b><b>P99　${pct(.99)}</b><small>${first.length?'共'+fmt(first.length)+'条流式请求':'暂无流式样本。非流式对话只记录总耗时。'}</small></div>`;
+ <div class="latency">${icon('clock',17)} 流式首词延迟 <b>P50　${pct(.5)}</b><b>P95　${pct(.95)}</b><b>P99　${pct(.99)}</b><small>${samples?'共'+fmt(samples)+'条流式请求':'暂无流式样本。非流式对话只记录总耗时。'}</small></div>`;
 }
 let trafficMetric='calls';
 extraActions.flowMetric=k=>{trafficMetric=k;renderContent()};

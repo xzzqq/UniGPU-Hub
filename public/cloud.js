@@ -28,7 +28,7 @@ function externalPage(){
     routes.length?link(routes.length+'条路由','cloudDetail',j.id):tag('未发布'),
     active(j)?tag('已启用','blue'):tag('已停用'),
     p?`<span class="status ${p.ok?'ok':'bad'}" title="${esc(p.detail)}"><i></i>${S.demo?'模拟通过':p.ok?'成功 · '+p.ms+'ms':'连接失败'}</span><small class="sub">${stamp(p.time).slice(5)}</small>`:'<span class="hint">未测试</span>',
-    (active(j)?link('测试','cloudTest',j.id)+link('创建路由','cloudRoute',j.id):link('启用','cloudToggle',j.id))+link('编辑','cloudEdit',j.id)+link('更多','cloudDetail',j.id)
+    (active(j)?link('测试','cloudTest',j.id):link('启用','cloudToggle',j.id))+workspace.more(j.name+'的更多操作',link('详情','cloudDetail',j.id)+(active(j)?link('创建路由','cloudRoute',j.id):'')+link('编辑','cloudEdit',j.id))
    ];
  });
  return `<div class="cloudTiles">${tiles}</div>`+panel('已接入模型',tools('搜索服务名称、模型ID或服务商',Object.values(S.catalog).map(x=>x.label)).replace('全部类型','全部服务商')+

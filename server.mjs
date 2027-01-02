@@ -1,3 +1,5 @@
+import {resources,billingStore} from './lib/pages.mjs';
+import {acquireWriter,persistentSessions,domainGuard} from './lib/leadership.mjs';
 import {version} from './lib/version.mjs';
 import {makeRepository} from './lib/repo-service.mjs';
 import {demoRepositories} from './lib/repository.mjs';
@@ -28,7 +30,7 @@ import {sync,endpoint} from './lib/worker.mjs';
 function keyAllows(key,type,id){
   return key.grants===undefined||key.grants?.type===type&&key.grants.ids.includes(id);
 }
-const files={'/workflow.js':['workflow.js','text/javascript'],'/workflow.css':['workflow.css','text/css'],'/center.css':['center.css','text/css'],'/center.js':['center.js','text/javascript'],'/chat-app.js':['chat-app.js','text/javascript'],'/chat-app.css':['chat-app.css','text/css'],'/agents.js':['agents.js','text/javascript'],'/agents.css':['agents.css','text/css'],'/guide.js':['guide.js','text/javascript'],'/guide.css':['guide.css','text/css'],'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
+const files={'/workspace.js':['workspace.js','text/javascript'],'/workspace.css':['workspace.css','text/css'],'/workflow.js':['workflow.js','text/javascript'],'/workflow.css':['workflow.css','text/css'],'/center.css':['center.css','text/css'],'/center.js':['center.js','text/javascript'],'/chat-app.js':['chat-app.js','text/javascript'],'/chat-app.css':['chat-app.css','text/css'],'/agents.js':['agents.js','text/javascript'],'/agents.css':['agents.css','text/css'],'/guide.js':['guide.js','text/javascript'],'/guide.css':['guide.css','text/css'],'/topology.js':['topology.js','text/javascript'],'/topology.css':['topology.css','text/css'],'/templates.js':['templates.js','text/javascript'],'/templates.css':['templates.css','text/css'],'/recipe.js':['recipe.js','text/javascript'],'/repository.js':['repository.js','text/javascript'],'/repository.css':['repository.css','text/css'],'/engines.css':['engines.css','text/css'],'/engines.js':['engines.js','text/javascript'],'/cloud.js':['cloud.js','text/javascript'],'/cloud.css':['cloud.css','text/css'],'/initialize.js':['initialize.js','text/javascript'],'/initialize.css':['initialize.css','text/css'],'/nova.js':['nova.js','text/javascript'],'/nova.css':['nova.css','text/css'],'/console.js':['console.js','text/javascript'],'/console.css':['console.css','text/css'],'/v2.js':['v2.js','text/javascript'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/style.css':['style.css','text/css'],'/icons.js':['icons.js','text/javascript'],'/logo.svg':['logo.svg','image/svg+xml']};
 const money=x=>(x/1e8).toFixed(8);
 const iso=t=>new Date(t+28800000).toISOString().slice(0,19).replace('T',' ');
 const quote=x=>'"'+String(x).replace(/^[\s]*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
@@ -52,12 +54,19 @@ export function createServer(env=process.env,options={}){
   const config={demo,catalog,engineLimit:num(env.UNIGPU_ENGINE_LIMIT_MIB||65536,1,1048576)*1048576,pdImage:env.UNIGPU_PD_IMAGE||'',search:demo||!!env.UNIGPU_SEARCH_URL,sso:!demo&&!!env.UNIGPU_SSO_SECRET&&env.UNIGPU_SSO_SECRET.length>=32,
     images:(env.UNIGPU_IMAGES||'nginx:alpine').split(','),labImage:env.UNIGPU_LAB_IMAGE||'quay.io/jupyter/pytorch-notebook:latest',omniImage:env.UNIGPU_OMNI_IMAGE||'',modelImage:env.UNIGPU_MODEL_IMAGE||'vllm/vllm-openai:latest'};
   const dir=env.UNIGPU_DATA||fileURLToPath(new URL('./data/',import.meta.url));
+  const ha=env.UNIGPU_HA==='1',domain=env.UNIGPU_DOMAIN||'';
+  check(!ha||!options.memory&&!options.setup&&!!env.UNIGPU_DATA,'主备模式需指定持久化数据目录，先单独完成初始化');
+  const release=options.memory?()=>{}:acquireWriter(dir,mode);
+  let db;
+  const dispose=()=>{if(db?.isOpen)db.close();release()};
+  try{
   const vault=externalVault(dir,options.memory,env,catalog);
   if(!options.memory)mkdirSync(dir,{recursive:true,mode:0o700});
-  const db=new DatabaseSync(options.memory?':memory:':dir+'/'+mode+'.sqlite');
+  db=new DatabaseSync(options.memory?':memory:':dir+'/'+mode+'.sqlite');
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS control (id INTEGER PRIMARY KEY, content TEXT NOT NULL)');
   const prev=db.prepare('SELECT content FROM control WHERE id=1').get();
   const save=db.prepare('INSERT OR REPLACE INTO control VALUES(1,?)');
+  check(!ha||demo||prev,'主备模式需要先初始化真实数据库');
   const wizard=options.setup&&!demo;
   let s=prev?JSON.parse(prev.content):seed(demo,wizard?{admin:token(),security:token(),audit:token()}:options.credentials);
   if(!prev&&wizard)s.initializing=true;
@@ -69,6 +78,8 @@ export function createServer(env=process.env,options={}){
   if(!prev){initGateway(s,demo);if(demo)defaults=demoGatewayUsage(s)}
   // Meter records are append-only. Heartbeats never rewrite historical prices or usage.
   db.exec('CREATE TABLE IF NOT EXISTS ledger (id TEXT PRIMARY KEY, time INTEGER NOT NULL, tenant TEXT NOT NULL, content TEXT NOT NULL); CREATE INDEX IF NOT EXISTS ledger_scope ON ledger(tenant,time)');
+  check(!ha||!s.nodes.some(n=>n.local),'主备模式请使用独立工作节点，不支持内置工作站');
+  const guard=domainGuard(db,domain,s,demo);
   const append=db.prepare('INSERT INTO ledger VALUES(?,?,?,?)');
   const addLine=line=>append.run(line.id,line.time,line.tenant,JSON.stringify(line));
   if(!prev||s.ledger?.length){
@@ -102,6 +113,7 @@ export function createServer(env=process.env,options={}){
       db.exec('COMMIT');
     }catch(e){db.exec('ROLLBACK');throw e}
   }
+  const bills=billingStore(db);
   const allBills=db.prepare('SELECT content FROM ledger ORDER BY time DESC, rowid DESC');
   const tenantBills=db.prepare('SELECT content FROM ledger WHERE tenant=? ORDER BY time DESC, rowid DESC');
   const withBills=u=>({...s,ledger:(u.role==='admin'?allBills.all():u.tenant?tenantBills.all(u.tenant):[]).map(row=>JSON.parse(row.content))});
@@ -109,7 +121,7 @@ export function createServer(env=process.env,options={}){
   function tx(fn){
     const next=structuredClone(s);
     const answer=fn(next);
-    save.run(JSON.stringify(next));s=next;
+    guard(next,s);save.run(JSON.stringify(next));s=next;
     return answer;
   }
   let ongoing;
@@ -138,7 +150,7 @@ export function createServer(env=process.env,options={}){
   });
   if(s.benchmarks?.some(x=>x.state==='running'))tx(next=>{for(const p of next.benchmarks)if(p.state==='running')p.state='interrupted'});
   const serveApp=appHttp();
-  const sessions=new Map(),attempts=new Map();
+  const sessions=ha?persistentSessions(db):new Map(),attempts=new Map();
   const server=http.createServer(async(req,res)=>{
     const json=(obj,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))};
     const secure=env.UNIGPU_SECURE_COOKIE==='1'?' ; Secure':'';
@@ -191,6 +203,7 @@ export function createServer(env=process.env,options={}){
         const [file,mime]=files[p];res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-cache'});
         return res.end(readFileSync(new URL('./public/'+file,import.meta.url)));
       }
+      if(!post&&p==='/ready')return json({status:'ready',mode,ha,role:'active'});
       if(!post&&p==='/health')return json({status:'ok',mode});
       const modelUpload=post&&p==='/api/model-file'&&!demo;
       const uploading=post&&p==='/api/engine-upload'&&!demo;
@@ -201,10 +214,13 @@ export function createServer(env=process.env,options={}){
         if(req.headers.origin)check(new URL(req.headers.origin).host===req.headers.host,'跨站请求已拒绝',403);
       }
       const b=post&&!uploading&&!modelUpload?await body(req):{};
-      if(p==='/worker/sync'&&post&&!demo)return json(tx(next=>sync(next,b,bearer)));
+      if(p==='/worker/sync'&&post&&!demo){
+        check(!domain||!!b.tenant,'独立隔离域的Agent必须设置UNIGPU_WORKER_TENANT',403);
+        return json(tx(next=>sync(next,b,bearer)));
+      }
       const sess=sessions.get(session);
       let u=sess&&sess.exp>Date.now()&&s.users.find(x=>x.id===sess.id&&!x.disabled&&(x.rev||0)===sess.rev);
-      if(p==='/api/info'&&!post)return json({demo,version,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:!!u,sso:config.sso,accounts:demo?demoAccounts(s.users):[]});
+      if(p==='/api/info'&&!post)return json({demo,version,paging:true,providers:demo||config.sso?(s.providers||[]).filter(p=>p.enabled).map(({name,path,protocol})=>({name,path,protocol})):[],authenticated:!!u,sso:config.sso,accounts:demo?demoAccounts(s.users):[]});
       if(p==='/api/logout'&&post){sessions.delete(session);setCookie('',0);return json({ok:true})}
       if(p==='/api/login'&&post){
         const ip=req.socket.remoteAddress,now=Date.now();
@@ -241,7 +257,7 @@ export function createServer(env=process.env,options={}){
       let key;
       if(api){
         key=s.keys.find(x=>same(hash(bearer),x.auth));
-        u=key&&s.users.find(x=>x.id===key.user&&!x.disabled);
+        u=key&&s.users.find(x=>x.id===key.user&&!x.disabled&&inScope(x,key));
       }
       check(u,'请登录或提供有效API密钥',401);
       if(modelUpload)return json(await repository.upload(u,url.searchParams,req,()=>sessions.get(session)===sess&&sess.exp>Date.now()));
@@ -257,8 +273,20 @@ export function createServer(env=process.env,options={}){
         }));
         return json(answer);
       }
+      if(!post&&p==='/api/resources')return json(resources(s,u,url.searchParams,url.searchParams.get('kind')==='model'?bills.summary(u,true):[]));
+      if(!post&&p==='/api/ledger')return json(bills.page(u,url.searchParams));
       if(!post&&p==='/api/state'){
-        const view=visible(withBills(u),u,config);repository.decorate(view);
+        const compact=url.searchParams.get('compact')==='1';
+        if(compact&&url.searchParams.get('shell')==='1'&&['admin','operator','user'].includes(u.role)){
+          const {pw,...me}=u;
+          return json({demo,images:config.images,me,paging:true,shell:true,dedicated:!!domain,
+            tenants:s.tenants.filter(t=>u.role==='admin'||t.id===u.tenant),
+            retiredTenants:u.role==='admin'?s.retiredTenants:undefined,clusters:s.clusters.filter(c=>inScope(u,c)),jobs:[],nodes:[],ledger:[],externals:[],books:[],
+            alerts:[...s.nodes.filter(n=>!online(n)),...s.jobs.filter(j=>j.status==='failed')].filter(x=>inScope(u,x)).map(x=>x.tenant)});
+        }
+        const view=visible(compact?{...s,ledger:[]}:withBills(u),u,config);repository.decorate(view);
+        view.dedicated=!!domain;view.ha=ha;
+        if(compact)Object.assign(view,{paging:true,ledger:bills.summary(u),latency:bills.latency(u)});
         return json({...view,...gatewayView(s,u,usage),...agentView(s,u,connectors),...appsView(s,u)});
       }
       if(post&&p==='/api/apps/manage')return json(tx(next=>appAction(next,u,b,connectors)));
@@ -287,12 +315,22 @@ export function createServer(env=process.env,options={}){
         return json(result);
       }
       if(!post&&p==='/api/export'){
-        const rows=filtered(withBills(u),u,url.searchParams);
-        const csv=[['流水号','北京时间','租户','模型服务','调用方','请求数','输入词元','输出词元','输入单价(元/百万词元)','输出单价(元/百万词元)','费用(元)','来源','模型类型','每次单价(元)','网关路由','策略','请求ID','首词延迟(ms)','总耗时(ms)','服务商','上游模型ID'],
-          ...rows.map(x=>{const [tenantLabel,caller]=billIdentity(s,x);return [x.id,iso(x.time),tenantLabel,x.model,caller,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',catalog[x.provider]?.label||'',x.upstream||'']})];
-        tx(next=>event(next,u,'导出账单',rows.length+'笔'));
+        const {count,batches}=bills.exportRows(u,url.searchParams);
+        const columns=['流水号','北京时间','租户','模型服务','调用方','请求数','输入词元','输出词元','输入单价(元/百万词元)','输出单价(元/百万词元)','费用(元)','来源','模型类型','每次单价(元)','网关路由','策略','请求ID','首词延迟(ms)','总耗时(ms)','服务商','上游模型ID'];
+        const format=x=>{const [tenantLabel,caller]=billIdentity(s,x);return [x.id,iso(x.time),tenantLabel,x.model,caller,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',catalog[x.provider]?.label||'',x.upstream||'']};
+        tx(next=>event(next,u,'导出账单',count+'笔'));
         res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="UniGPU-Hub-bill-'+iso(Date.now()).slice(0,10)+'.csv"'});
-        return res.end('\ufeff'+csv.map(row=>row.map(quote).join(',')).join('\r\n'));
+        res.write('\ufeff'+columns.map(quote).join(','));
+        for(const batch of batches){
+          if(res.destroyed)return;
+          const chunk=batch.map(x=>'\r\n'+format(x).map(quote).join(',')).join('');
+          if(!res.write(chunk))await new Promise(resolve=>{
+            const done=()=>{res.off('drain',done);res.off('close',done);resolve()};
+            res.once('drain',done);res.once('close',done);
+          });
+          await new Promise(resolve=>setImmediate(resolve));
+        }
+        return res.end();
       }
       if(post&&p==='/api/open'){
         const j=find(s.jobs,b.id);
@@ -326,7 +364,7 @@ export function createServer(env=process.env,options={}){
           const change=fn=>tx(next=>fn(find(next.benchmarks,plan.id)));
           runBench(plan,j,u,url,prompt,ctrl.signal,addLine,row=>change(p=>p.rows.push(row)))
             .then(()=>change(p=>p.state=ctrl.signal.aborted?'stopped':p.rows.at(-1)?.ok?'done':'failed'))
-            .catch(()=>change(p=>p.state='failed')).finally(()=>{ongoing=null;if(!server.listening&&db.isOpen)db.close()});
+            .catch(()=>change(p=>p.state='failed')).finally(()=>{ongoing=null;if(!server.listening)dispose()});
         }
         return json({id:plan.id});
       }
@@ -446,19 +484,35 @@ export function createServer(env=process.env,options={}){
   server.setTimeout(300000);
   server.once('listening',startLocal);
   server.setupKey=()=>setupKey;
-  server.on('close',()=>{lifetime.abort();if(ongoing)ongoing.ctrl.abort();else if(db.isOpen)db.close()});
+  server.on('close',()=>{lifetime.abort();if(ongoing)ongoing.ctrl.abort();else dispose()});
   return server;
+  }catch(e){dispose();throw e}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const port=Number(process.env.PORT||8787),host=process.env.UNIGPU_HOST||process.env.AAOS_HOST||'127.0.0.1';
-  const server=createServer();
-  let draining=false;
+  let server,waitingForWriter=false,draining=false;
   const stop=()=>{
     if(draining)return;
     draining=true;
-    server.close();
-    setTimeout(()=>server.closeAllConnections(),190000).unref();
+    if(server){
+      server.close();
+      setTimeout(()=>server.closeAllConnections(),190000).unref();
+    }
+    if(process.connected)process.disconnect();
   };
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
+  if(process.send){
+    process.on('message',m=>{if(m==='shutdown')stop()});
+    process.on('disconnect',stop);
+  }
+  for(;;){
+    try{server=createServer();break}
+    catch(e){
+      if(e.code!=='WRITER_BUSY'||process.env.UNIGPU_HA!=='1')throw e;
+      if(!waitingForWriter){console.log('Standby · 等待管理端释放写锁');waitingForWriter=true}
+      await new Promise(resolve=>setTimeout(resolve,600));
+      if(draining)process.exit(0);
+    }
+  }
   server.listen(port,host,()=>console.log('UniGPU-Hub | '+(process.env.UNIGPU_MODE||process.env.AAOS_MODE||'demo')+' | http://'+host+':'+port));
 }

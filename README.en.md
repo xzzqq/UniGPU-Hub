@@ -7,7 +7,7 @@ UniGPU-Hub is a self-hosted control plane for teams running a mix of GPU worksta
 
 ![Compute overview in the bundled Chinese-language demo](docs/images/home.png)
 
-> **v0.12.0 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The control plane runs as a single Node.js process with SQLite. High availability, hard tenant isolation and financial settlement are outside this version's scope.
+> **v0.14.0 technical preview.** The UI and most operator guides are in Chinese. Screenshots use simulated workloads. The SQLite controller supports same-host active/standby processes, server-side paging and separate single-tenant installations. Placement policies support up to 32 independent model services per batch. The [operations guide](docs/管理面主备与租户隔离.md) explains the limits. Cross-host recovery has not been validated. Financial settlement is out of scope.
 
 ## Quick start
 
@@ -85,7 +85,7 @@ node build-demo.mjs
 
 The second command builds a standalone HTML demo. Runtime data, database snapshots and generated demos stay outside Git.
 
-[Installation](UniGPU-Hub-0.12.0-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
+[Console walkthrough (Chinese)](docs/控制台体验与验收.md) · [Installation](UniGPU-Hub-0.14.0-部署指南.md) · [Operations](docs/运行与配置.md) · [Model repository](docs/模型仓库使用指南.md) · [Inference engines](docs/推理引擎接入.md) · [Gateway](docs/AI网关与单机部署.md) · [Validation and limitations](docs/验收与能力边界.md)
 
 See [Contributing](CONTRIBUTING.md), [Code of conduct](CODE_OF_CONDUCT.md), [Security](SECURITY.md) and [Changelog](CHANGELOG.md).
 
