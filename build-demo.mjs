@@ -20,6 +20,7 @@ const offlineEngine=(()=>{
  ${inline(read('lib/repository.mjs'))}
  ${inline(read('lib/parallel.mjs'))}
  ${control}
+ ${inline(read('lib/workflows.mjs'))}
  ${inline(read('lib/agents.mjs'))}
  ${inline(read('lib/apps.mjs'))}
  ${server.slice(server.indexOf('const money='),server.indexOf('async function body('))}
@@ -31,7 +32,7 @@ const offlineEngine=(()=>{
  function persist(s){localStorage.setItem(key,JSON.stringify(s));db=s}
  function download(q){
   const u=member(),rows=filtered(db,u,new URLSearchParams(q));
-  const csv=[['流水号','北京时间','租户','模型服务','调用方','请求数','输入词元','输出词元','输入单价(元/百万词元)','输出单价(元/百万词元)','费用(元)','来源','模型类型','每次单价(元)','网关路由','策略','请求ID','首词延迟(ms)','总耗时(ms)','服务商','上游模型ID'],...rows.map(x=>[x.id,iso(x.time),find(db.tenants,x.tenant).name,x.model,find(db.users,x.user).account,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',cloudCatalog[x.provider]?.label||'',x.upstream||''])];
+  const csv=[['流水号','北京时间','租户','模型服务','调用方','请求数','输入词元','输出词元','输入单价(元/百万词元)','输出单价(元/百万词元)','费用(元)','来源','模型类型','每次单价(元)','网关路由','策略','请求ID','首词延迟(ms)','总耗时(ms)','服务商','上游模型ID'],...rows.map(x=>{const [tenantLabel,caller]=billIdentity(db,x);return [x.id,iso(x.time),tenantLabel,x.model,caller,x.requests,x.input,x.output,(x.ip/100).toFixed(2),(x.op/100).toFixed(2),money(x.amount),x.source,x.task||'chat',x.rate==null?'':(x.rate/100).toFixed(2),x.route||'',x.policy||'',x.requestId||'',x.ttft??'',x.duration??'',cloudCatalog[x.provider]?.label||'',x.upstream||'']})];
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob(['\\ufeff'+csv.map(row=>row.map(quote).join(',')).join('\\r\\n')],{type:'text/csv;charset=utf-8'}));
   a.download='UniGPU-Hub-bill-'+iso(Date.now()).slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -55,6 +56,14 @@ const offlineEngine=(()=>{
    const [,key,channel]=path.split('/');
    check(channel==='gallery','离线版请在应用广场体验对话');
    try{return await runApplication(db,u,key,channel,b,{...cfg,charge:l=>db.ledger.unshift(l),record:l=>appendRun(db,l)})}
+   finally{persist(db)}
+  }
+  if(path==='workflows/save'){
+   const next=structuredClone(db);
+   const result=storeWorkflow(next,u,b,cfg);persist(next);return result;
+  }
+  if(path==='workflows/run'){
+   try{return await testWorkflow(db,u,b,{...cfg,charge:line=>db.ledger.unshift(line)})}
    finally{persist(db)}
   }
   if(path==='agents/save'){
@@ -141,6 +150,7 @@ const adapted=client
  .replaceAll('演示环境</button>','离线演示</button>');
 const result=read('public/index.html')
  .replace('<title>UniGPU-Hub','<title>UniGPU-Hub v'+version)
+ .replace('<link rel="stylesheet" href="/workflow.css">',()=>'<style>'+read('public/workflow.css')+'</style>')
  .replace('<link rel="stylesheet" href="/center.css">',()=>'<style>'+read('public/center.css')+'</style>')
  .replace('<link rel="stylesheet" href="/agents.css">',()=>'<style>'+read('public/agents.css')+'</style>')
  .replace('<link rel="stylesheet" href="/guide.css">',()=>'<style>'+read('public/guide.css')+'</style>')
@@ -153,7 +163,7 @@ const result=read('public/index.html')
  .replace('<link rel="stylesheet" href="/console.css">',()=>'<style>'+read('public/console.css')+'</style>')
  .replace('<link rel="stylesheet" href="/style.css">',()=>'<style>'+read('public/style.css')+'</style>')
  .replace(/<script .+<\/script>\n/,'')
- .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+read('public/guide.js')+'\n'+read('public/agents.js')+'\n'+read('public/center.js')+'\n'+offline+adapted+'\n</script></body>')
+ .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+read('public/guide.js')+'\n'+read('public/workflow.js')+'\n'+read('public/agents.js')+'\n'+read('public/center.js')+'\n'+offline+adapted+'\n</script></body>')
  .replaceAll('/logo.svg',icon);
 if(result.includes('fetch(')||!result.includes('offlineEngine.download'))throw Error('离线构建检查失败');
 export const demoHTML=result;
