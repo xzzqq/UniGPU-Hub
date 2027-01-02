@@ -38,7 +38,7 @@ function providerForm(protocol){
 function thinkControls(){
  return `<div class="assistOpts">${icon('smart',16)}思考模式<select id="thinking" aria-label="思考模式">${options([['auto','模型默认'],['on','开启'],['off','关闭']],studio.thinking)}</select>
  <label>${icon('globe',16)}联网查询<input type="checkbox" id="webLookup" ${studio.web?'checked':''} ${!S.search?'disabled':''}></label>
- <small>${S.demo?'模拟设置，不访问网络':!S.search?'未配置搜索服务':'开启联网后，当前问题将发送给搜索服务'} · 思考开关需模型模板支持</small></div>`;
+ ${S.demo?'':'<small>'+(S.search?'联网后将发送当前问题至搜索服务':'未配置搜索服务')+' · 思考模式需模型支持</small>'}</div>`;
 }
 function sourceList(r){
  if(r.sample)return (r.simWeb||r.simThink!=null)?`<small>演示设置　${r.simThink==null?'模型默认':r.simThink?'思考开启':'思考关闭'}　${r.simWeb?'联网模拟，未执行检索':''}</small>`:'';
@@ -67,23 +67,32 @@ function addParam(){
  select.onchange=help;help();
  area.lastElementChild.querySelector('button').onclick=e=>{e.stopPropagation();e.currentTarget.parentNode.remove()};
 }
+function suggestedServiceName(model,jobs){
+ const stem=(model||'').split('/').pop().toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,48).replace(/^-+|-+$/g,'');
+ if(!stem)return '';
+ const taken=new Set(jobs.map(j=>j.name.toLowerCase()));
+ let next=stem;
+ for(let i=2;taken.has(next);i++)next=stem+'-'+i;
+ return next;
+}
 function modelForm(preferred='',asset=''){
  const chosenRepo=row(S.repositories,asset);
  const initial=row(S.engines,preferred),target=row(S.nodes,initial.node).cluster;
  const clusters=scoped(S.clusters).filter(c=>c.type==='MaaS'&&(!asset||c.tenant===chosenRepo.tenant));
  if(!clusters.length)return pop('部署模型',note('请先创建MaaS集群。')+btn('前往集群','go','cluster','primary','clusters'));
  const f=pop('部署模型服务',
- '<div class="recipeLink">'+link('选择推理模板','chooseRecipe')+link('粘贴配置','templateImport')+'</div>'+
- pair(input('服务名称','name','','text','placeholder="例如 qwen3-chat"'),pick('模型类型','task',Object.entries(kinds).map(([k,v])=>[k,v.name])))+
+ '<div class="deployHeading"><strong>服务配置</strong><div>'+link('选择推理模板','chooseRecipe')+link('粘贴配置','templateImport')+'</div></div>'+
+ pair(input('服务名称','name','','text','maxlength="60" placeholder="例如 qwen3-chat"'),pick('模型类型','task',Object.entries(kinds).map(([k,v])=>[k,v.name])))+
  pair(pick('MaaS集群','cluster',clusters.map(c=>[c.id,c.name+' · '+row(S.tenants,c.tenant).name])),pick('部署架构','arch',[['normal','标准部署'],['distributed','跨机分布式 · RoCE / TCP'],['pd','PD分离 · SGLang']]))+
  '<div class="engineSelector"><label>模型来源与版本<select name="repositoryId"></select></label>'+link('管理模型仓库','repoManage')+'</div>'+
  '<div id="manualModel">'+input('远程模型ID（由推理引擎下载）','model',kinds.chat.model)+'</div>'+
- '<div class="engineSelector"><label>推理引擎与版本<select name="engineId" required></select></label>'+link('管理引擎','engineManage')+'</div><small id="runtime"></small><div class="modeSelect"><label><input type="radio" name="mode" value="full" checked>整卡独占</label><label><input type="radio" name="mode" value="vgpu">vGPU切分</label></div>'+
+ '<div class="engineSelector"><label>推理引擎与版本<select name="engineId" required></select></label>'+link('管理引擎','engineManage')+'</div><small id="runtime"></small><div class="deployHeading"><strong>算力分配</strong><button type="button" class="btn link" id="l20Preset" hidden>套用L20四卡配置</button></div><div class="modeSelect"><label><input type="radio" name="mode" value="full" checked>整卡独占</label><label><input type="radio" name="mode" value="vgpu">vGPU切分</label></div>'+
  '<div id="place" class="pair"></div><div id="fine"></div><div id="capacity"></div>'+
- pair(integer('CPU（核）','cpu',8,1),integer('内存（GiB）','ram',32,1))+
- pair(integer('共享内存上限（GiB）','shm',16,1,512),'<div style="align-self:end"><button type="button" class="btn" id="l20Preset">套用Qwen4 · L20四卡</button></div>')+
  '<div id="sizeAdvice" aria-live="polite"></div>'+
- '<div id="tuning"><div class="limitTitle"><h3>启动参数</h3>'+btn('添加K-V参数','addParam','plus','link')+'</div><div id="paramRows"></div><small id="kvHelp"></small></div><div id="rates"></div>',
+ placementFields(true)+'<details class="deployOptions"><summary>主机资源<small id="hostSummary"></small></summary><div class="hostOptions">'+
+ integer('CPU（核）','cpu',8,1)+integer('内存（GiB）','ram',32,1)+integer('共享内存（GiB）','shm',16,1,512)+'</div></details>'+
+ '<details class="deployOptions" id="tuning"><summary>引擎启动参数<small id="paramSummary">默认参数</small></summary><div class="limitTitle">'+btn('添加K-V参数','addParam','plus','link')+'</div><div id="paramRows"></div><small id="kvHelp"></small></details>'+
+ '<details class="deployOptions"><summary>计费单价<small id="rateSummary"></small></summary><div id="rates"></div></details>',
  b=>{
   priceCents(b);
   const params=[...f.querySelectorAll('.paramRow')].map(el=>({key:el.querySelector('select').value,value:el.querySelector('input').value}));
@@ -94,7 +103,34 @@ function modelForm(preferred='',asset=''){
  if(target)field('cluster').value=target;
  if(asset)field('task').value=chosenRepo.task;
  bindSizing(f);
- let sourceKey='',manuallyChosen=false;
+ let sourceKey='',manuallyChosen=false,lastName='';
+ const saved={};
+ const keep=keys=>{
+  for(const k of keys)if(field(k))saved[k]=field(k).value;
+ };
+ const restore=keys=>{
+  for(const k of keys)if(saved[k]!=null&&field(k))field(k).value=saved[k];
+ };
+ function suggest(){
+  const name=field('name');
+  if(!name||name.value&&name.value!==lastName)return;
+  const model=source.value?row(S.repositories,source.value).model:field('model').value;
+  lastName=suggestedServiceName(model,S.jobs);
+  name.value=lastName;
+ }
+ const summary=()=>{
+  const val=k=>field(k)?.value||'0';
+  $('#scheduleSummary').textContent=field('placement').selectedOptions[0].text.split(' · ')[0]+' · '+val('replicas')+' 个服务'+(field('distinct').value==='yes'?' · 不同节点':'');
+  $('#hostSummary').textContent=val('cpu')+' 核 · '+val('ram')+' GiB · 共享 '+val('shm')+' GiB';
+  const n=f.querySelectorAll('.paramRow').length;
+  $('#paramSummary').textContent=n?n+' 个自定义参数':'默认参数';
+  $('#rateSummary').textContent=field('rate')?'¥'+val('rate')+' / 次':'输入 ¥'+val('input')+(field('output')?' · 输出 ¥'+val('output'):'')+' / 百万词元';
+ };
+ f.addEventListener('input',summary);
+ f.addEventListener('invalid',e=>{const section=e.target.closest('details');if(section)section.open=true},true);
+ // The parameter editor adds/removes rows without firing form input events.
+ if(typeof MutationObserver!=='undefined')new MutationObserver(summary).observe($('#paramRows'),{childList:true});
+ field('model').oninput=suggest;
  const source=field('repositoryId');
  let previousType='';
  const draw=()=>{
@@ -111,6 +147,10 @@ function modelForm(preferred='',asset=''){
    sourceKey=tenant+'|'+task;
   }
   const fromStore=!!source.value;
+  suggest();
+  const repo=row(S.repositories,source.value);
+  $('#l20Preset').hidden=task!=='chat'||!(repo.profile?.qwen4||/^Qwen\/Qwen4-35B-A3B(?:-FP8)?$/i.test(repo.model||''));
+  keep(['gpu','profile','prefill','decode','core','memory']);
   $('#manualModel').hidden=fromStore;
   field('model').disabled=fromStore;
   const pool=S.nodes.filter(n=>n.cluster===cluster&&n.kind!=='Kubernetes'&&(!fromStore||n.sim||n.repositorySupport));
@@ -124,6 +164,9 @@ function modelForm(preferred='',asset=''){
   preferred='';
   selector.innerHTML=options(choices.length?choices:[['','当前任务暂无兼容引擎']],chosen);
   const engine=eligible.find(e=>e.id===selector.value);
+  const fixed=pd||!!engine;
+  field('replicas').disabled=field('distinct').disabled=fixed;
+  if(fixed){field('replicas').value='1';field('distinct').value='no'}
   const sg=pd||engine?.family==='sglang',asc=engine?.family==='ascend';
   if(previousType!==selector.value)$('#paramRows').innerHTML='';
   previousType=selector.value;
@@ -147,7 +190,10 @@ function modelForm(preferred='',asset=''){
    const profiles=S.demo?[['2','1/2卡 · 50%'],['4','1/4卡 · 25%'],['8','1/8卡 · 12.5%']]:[...new Set(parts.map(p=>p.profile))].map(k=>[k,k+' · '+parts.filter(p=>p.profile===k).length+'个可用']);
    if(admin()&&!S.demo)for(const plan of new Set(cards.filter(x=>x.c?.plan&&!x.peers.length).map(x=>x.c.plan)))profiles.push(['create:'+plan,'新建分区 · '+plan]);
    profiles.unshift(['custom','自定义算力与显存']);
+   keep(['gpu','profile']);
    $('#spec').innerHTML=v?pick('切分规格','profile',profiles):pd?'<div class="pdChip">Prefill → KV传输 → Decode</div>':integer('整卡数量（张）','gpu',1,1,128);
+   restore(['gpu']);
+   if(v&&profiles.some(([value])=>value===saved.profile))field('profile').value=saved.profile;
    const preview=()=>{
     let ok=true,msg='';
     if(pd){
@@ -169,13 +215,15 @@ function modelForm(preferred='',asset=''){
     f.querySelector('[type="submit"]').disabled=!ok||!selector.value||(!S.demo&&!image);
    };
    const fine=()=>{
+    keep(['prefill','decode','core','memory']);
     $('#fine').innerHTML=pd?pair(integer('Prefill整卡数','prefill',1,1,64),integer('Decode整卡数','decode',1,1,64)):v&&field('profile').value==='custom'?pair(integer('算力上限（%）','core',25,1,100),integer('显存（MiB）','memory',20480,1,1048576)):'';
+    restore(['prefill','decode','core','memory']);
     for(const x of f.querySelectorAll('#fine input,[name=gpu]'))x.oninput=preview;
     preview();
    };
    if(v)field('profile').onchange=fine;fine();
   };
-  field('accelerator').onchange=spec;spec();sizeAdvice(f);
+  field('accelerator').onchange=spec;spec();summary();sizeAdvice(f);
  };
  const reset=()=>{const k=field('task').value;field('model').value=kinds[k].model;$('#rates').innerHTML=pricing(k);$('#paramRows').innerHTML='';draw()};
  source.onchange=()=>{manuallyChosen=!source.value;asset=source.value;draw()};
@@ -258,8 +306,9 @@ function sizeAdvice(f){
  const n=row(S.nodes,engine.node);
  if(weight&&n.vram&&weight/count>n.vram)warnings.push('单卡显存不足');
  const hostEstimate=qwen?(fp8?64:128):Math.ceil(weight*0.4+16);
- const text=weight?'权重显存估算 '+(weight/count).toFixed(1)+'GiB/卡 · 建议主机内存 '+hostEstimate+'GiB起。按整卡均分估算，另需KV缓存及运行时空间。':'选择已校验的仓库版本可估算权重显存。';
- area.innerHTML='<div class="capacity '+(warnings.length?'unavailable':'')+'">'+esc(text)+(warnings.length?'<br>'+esc(warnings.join(' · ')):'')+'</div>';
+ const text=weight?'权重显存估算 '+(weight/count).toFixed(1)+'GiB/卡 · 建议主机内存 '+hostEstimate+'GiB起。按整卡均分估算，另需KV缓存及运行时空间。':'';
+ if(!text&&!warnings.length){area.innerHTML='';return}
+ area.innerHTML='<div class="capacity '+(warnings.length?'unavailable':'')+'">'+esc(text)+(warnings.length?(text?'<br>':'')+esc(warnings.join(' · ')):'')+'</div>';
 }
 function bindSizing(f){
  f.addEventListener('input',()=>sizeAdvice(f));
@@ -283,6 +332,7 @@ function bindSizing(f){
    const tr=$('#paramRows').lastElementChild;
    tr.querySelector('select').value=key;tr.querySelector('select').onchange();tr.querySelector('input').value=value;
   }
+  $('#tuning').open=true;
   el.gpu.dispatchEvent(new Event('input',{bubbles:true}));
   toast('已填入单机TP=4试跑配置，请核对所选节点及显存');
  };
@@ -309,3 +359,11 @@ setInterval(async()=>{
  }catch{if(panel.isConnected)panel.innerHTML=note('日志更新失败，请重新登录或检查网络。')+'<pre></pre>'}
  finally{runtimeBusy=false}
 },5000);
+
+function placementFields(batch){
+ const policy=pick('调度策略','placement',[['pack','紧凑优先 · 保留空闲节点'],['spread','分散优先 · 减少同机任务'],['balanced','负载均衡 · CPU、内存与卡位']]);
+ if(!batch)return policy;
+ return '<details class="deployOptions"><summary>调度与批量部署<small id="scheduleSummary">默认紧凑优先 · 单服务</small></summary>'+policy+
+   pair(integer('服务数量','replicas',1,1,32),pick('同批服务分布','distinct',[['no','允许同机'],['yes','必须分布在不同节点']]))+
+   note('批量部署适用于标准模型和非节点绑定引擎。资源按每个服务分配，名称依次为原名、原名-2等，任一无法分配则整批取消。部署后各自管理。')+'</details>';
+}

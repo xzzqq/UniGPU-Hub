@@ -38,7 +38,7 @@ function repositoryPage(){
    repoSize(r.bytes)+'<small class="sub">'+r.complete+' / '+r.count+' 个文件</small>',
    repoStatus(r)+(r.error?'<small class="sub" title="'+esc(r.error)+'">'+esc(r.error)+'</small>':''),
    count?link(count+'个服务','repoDetail',r.id):'—',
-   operation+link('详情','repoDetail',r.id)+(!count&&!r.activeFile&&r.status!=='syncing'?link('移除','repoDelete',r.id,'red'):'')
+   (operation||link('详情','repoDetail',r.id))+workspace.more(r.model+'的更多操作',(operation?link('详情','repoDetail',r.id):'')+(!count&&!r.activeFile&&r.status!=='syncing'?link('移除','repoDelete',r.id,'red'):''))
   ];
  });
  const summary=`<div class="repoSummary panel">${[['已就绪版本',all.filter(r=>r.status==='ready').length],['传输中',all.filter(r=>r.status==='syncing'||r.activeFile).length],['已接收文件大小',repoSize(sum(all,r=>r.received))],['引用服务',sum(all,r=>repoJobs(r.id).length)]].map(([label,n])=>'<section><small>'+label+'</small><b>'+n+'</b></section>').join('')}</div>`;

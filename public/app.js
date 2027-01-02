@@ -20,20 +20,21 @@ const blank=(msg='暂无记录')=>`<div class="empty">${icon('db',28)}${esc(msg)
 const table=(heads,rows,empty)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table>${rows.length?'':blank(empty)}</div>`;
 const panel=(title,main,right='',cls='')=>`<section class="panel ${cls}">${title?`<div class="paneltop"><h2>${title}</h2>${right}</div>`:''}${main}</section>`;
 const pages={home:'算力概览',nodes:'算力节点',clusters:'集群管理',topology:'算力拓扑',templates:'推理模板',repository:'模型仓库',model:'模型服务',engines:'推理引擎',play:'试验场',bench:'压测评估',lab:'容器实例',app:'应用部署',books:'知识库',agents:'智能体管理',workflow:'工作流编排',skills:'Skills管理',mcpTools:'MCP工具管理',sources:'数据源管理',gallery:'应用广场',myApps:'我的应用',releases:'发布管理',appLogs:'运行日志',appUsage:'用量统计',gateway:'AI网关',external:'外部模型',bill:'用量与账单',keys:'API密钥',org:'组织与用户',audit:'审计日志',settings:'系统设置'};
-const groups=[['',['home']],['算力资源',['nodes','clusters','topology']],['服务与应用',['repository','templates','model','engines','play','bench','lab','app','books']],['智能体开发',['agents','workflow','skills','mcpTools','sources']],['应用中心',['gallery','myApps','releases','appLogs','appUsage']],['运营管理',['gateway','external','keys','bill']],['系统管理',['org','audit','settings']]];
+const groups=[['',['home']],['算力资源',['nodes','clusters','topology']],['模型与推理',['model','repository','templates','engines','play','bench']],['开发资源',['lab','app','books']],['智能体开发',['agents','workflow','skills','mcpTools','sources']],['应用中心',['gallery','myApps','releases','appLogs','appUsage']],['运营管理',['gateway','external','keys','bill']],['系统管理',['org','audit','settings']]];
 const glyph={workflow:'cluster',skills:'agentSkills',mcpTools:'agentMcp',sources:'db',gallery:'app',myApps:'agents',releases:'upload',appLogs:'audit',appUsage:'bill',templates:'templates',nodes:'node',clusters:'cluster',books:'book',keys:'key'};
 let S,info,scope='',page='home',range=24,billFilter={},pageIndex=1,orgTab='',keyword='',facet='',bookId='',lastUpdate,hideTimer,delay,refreshing=false;
 const admin=()=>S.me.role==='admin',manage=()=>['admin','operator'].includes(S.me.role);
 const scoped=rows=>rows.filter(x=>!scope||x.tenant===scope);
 const inTenant=()=>S.tenants.filter(t=>!scope||t.id===scope);
 const onlineNode=id=>row(S.nodes,id).online;
-const active=j=>j.status==='running'&&(j.external||onlineNode(j.node));
+const active=j=>j.available??(j.status==='running'&&(j.external||onlineNode(j.node)));
 const allowed=k=>['bench','external','engines','templates','repository'].includes(k)?manage():k==='settings'||(S.me.role==='audit'?k==='audit':S.me.role==='security'?k==='org':k!=='audit'&&(k!=='org'||manage()));
 const isMobile=()=>innerWidth<=840;
 function toast(msg,bad=false){
  const el=$('#toast');clearTimeout(hideTimer);el.className=bad?'bad show':'show';el.innerHTML=icon(bad?'help':'check',17)+esc(msg);hideTimer=setTimeout(()=>el.className='',3400);
 }
 async function api(path,body){
+ if(path==='state')path='state?compact=1';
  const r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await r.json();
  if(!r.ok){if(r.status===401&&S&&path!=='login'){S=null;modal.close();await showLogin()}throw Error(data.error||'操作失败')}
@@ -69,24 +70,41 @@ async function showLogin(){
   finally{submit.disabled=false}
  };
 }
+function statePath(k){
+ return info?.paging&&workspace.paged(k)?'state?compact=1&shell=1':'state';
+}
+async function ensureFull(){
+ if(!S?.shell)return;
+ const previous=S,data=await api('state');
+ if(previous===S){workspace.rebind(previous,data);S=data}
+ if(!S||S.me.id!==previous.me.id||S.shell)throw Error('页面已更新，请重试');
+}
 async function init(){
  try{
   info=await api('info');
   if(!info.authenticated)return showLogin();
-  try{S=await api('state')}catch{return showLogin()}
+  try{S=await api(statePath(location.hash.slice(1)))}catch{return showLogin()}
   agentStudio.reset();workflowStudio.reset();taskGuide.reset();fleet3D.reset();resetRepository();sessionStorage.removeItem('signedOut');scope='';billFilter={};gatewayTab='list';topCluster='';nodeCondition='';lastUpdate=Date.now();resetLab();navigate();
  }catch(e){app.innerHTML='<div class="empty">'+esc(e.message)+' '+btn('重新连接','retry')+'</div>'}
 }
-function navigate(){
+async function navigate(){
+ workspace.reset();clearTimeout(delay);
  if(!S)return;
  page=location.hash.slice(1)||'home';if(!Object.hasOwn(pages,page)||!allowed(page))page=Object.keys(pages).find(allowed);
  keyword='';facet='';pageIndex=1;bookId='';orgTab=S.me.role==='security'?'users':'tenants';
- modal.close();document.body.classList.remove('mobile');render();window.scrollTo(0,0);
+ modal.close();document.body.classList.remove('mobile');
+ if(S.shell&&!workspace.paged(page)){
+  const target=page;
+  try{await ensureFull()}catch(e){if(S)toast(e.message,true);return}
+  if(page!==target)return;
+ }
+ render();window.scrollTo(0,0);
 }
 function go(k){if(location.hash==='#'+k)navigate();else location.hash=k}
 window.addEventListener('hashchange',navigate);
-async function reload(redraw=true){
- const data=await api('state');if(!S)return;S=data;lastUpdate=Date.now();
+async function reload(redraw=true,partial=false){
+ const before=S,target=page;
+ const data=await api(partial?statePath(page):'state');if(!S||S!==before&&partial||data.shell&&page!==target)return;S=data;lastUpdate=Date.now();
  if(scope&&!S.tenants.some(t=>t.id===scope))scope='';
  if(redraw)render();
 }
@@ -95,10 +113,7 @@ function renderSidebar(){
  let nav=$('#sideNav');
  const first=!nav||nav.dataset.role!==S.me.role;
  if(first){
-  const links=groups.map(([name,ids])=>{
-   const list=ids.filter(allowed);if(!list.length)return '';
-   return `<div class="navgroup">${name?'<h4>'+name+'</h4>':''}${list.map(k=>`<a href="#${k}" title="${pages[k]}">${icon(glyph[k]||k,18)}<span>${pages[k]}</span></a>`).join('')}</div>`;
-  }).join('');
+  const links=groups.map(([name,ids])=>workspace.section(name,ids)).join('');
   app.innerHTML=`<div class="shade" data-do="toggle"></div><aside>
    <a class="brand" href="#${Object.keys(pages).find(allowed)}"><img src="/logo.svg" alt="" width="35"><span>UniGPU-Hub</span></a>
    <nav id="sideNav" aria-label="主导航">${links}</nav>
@@ -109,6 +124,7 @@ function renderSidebar(){
  }
  const previous=nav.querySelector('.selected'),current=nav.querySelector('a[href="#'+page+'"]');
  if(previous!==current){
+  workspace.reveal(current);
   previous?.classList.remove('selected');previous?.removeAttribute('aria-current');
   current?.classList.add('selected');current?.setAttribute('aria-current','page');
  }
@@ -117,23 +133,40 @@ function renderSidebar(){
 }
 function render(){
  renderSidebar();
- const alerts=scoped(S.nodes).filter(x=>!x.online).length+scoped(S.jobs).filter(x=>x.status==='failed').length;
+ const alerts=S.shell?S.alerts.filter(t=>!scope||scope===t).length:scoped(S.nodes).filter(x=>!x.online).length+scoped(S.jobs).filter(x=>x.status==='failed').length;
  $('#app>.work').innerHTML=`<header><div class="crumb">${ib(isMobile()?'menu':'collapse','toggle','展开或收起导航')}<i></i><span>${groups.find(x=>x[1].includes(page))[0]||'控制台'}</span>${icon('right',13)}<b>${pages[page]}</b></div>
  <div class="tools">${S.demo?'<button class="demo" data-do="mode"><i></i>演示环境</button>':''}
- <button class="qsearch" data-do="search">${icon('search',16)}<span>搜索节点、服务或应用</span><kbd>Ctrl K</kbd></button>
+ <button class="qsearch" data-do="search">${icon('search',16)}<span>搜索页面或资源</span><kbd>Ctrl K</kbd></button>
  ${ib(dimmed()?'sun':'moon','theme',dimmed()?'切换浅色模式':'切换深色模式')}<div class="alerts">${ib('bell','alerts','消息通知')}${alerts?'<em></em>':''}</div><i></i>
  <button class="profile" data-do="profile"><strong>${esc(admin()?'管':S.me.name[0])}</strong><span>${esc(S.me.name)}</span>${icon('down',15)}</button></div></header>
  <main><div id="heading"></div><div id="content"></div></main>`;
  renderContent();
 }
+function pageShortcuts(){
+ switch(page){
+  case 'templates':return btn('自定义部署','quickCustom','model');
+  case 'repository':return btn('按ID同步','repoDirect','download');
+  case 'engines':return btn('上传镜像','engineUpload','upload');
+  case 'external':return btn('AI网关','go','gateway','','gateway');
+  case 'gateway':return (manage()?btn('外部模型','go','external','','external'):'')+btn('接入指南','routeGuide','guide');
+  case 'model':return manage()?workspace.more('部署资源', ['repository','templates','engines'].map(k=>btn(pages[k],'go',glyph[k]||k,'',k)).join(''),'部署资源'):'';
+  case 'nodes':return btn('算力拓扑','go','topology','','topology');
+  case 'play':return btn('新建会话','freshPlay','plus')+playTenant();
+  default:return '';
+ }
+}
 function renderContent(){
+ workspace.closeMenu();
  fleet3D.unmount();
- const actions={workflow:['新建工作流','wfNew'],skills:['新建技能','centerSkill'],myApps:['新建智能体','centerNew'],agents:['新建智能体','agentNew'],templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?(manage()?['新建部门','dept']:null):admin()?['创建租户','tenant']:null};
+ const actions={workflow:['新建工作流','wfNew'],skills:['新建技能','centerSkill'],myApps:['新建智能体','centerNew'],agents:['新建智能体','agentNew'],templates:['导入模板','templateImport'],repository:['上传模型','repoUpload'],engines:['拉取镜像','engineNew'],external:['接入模型','cloudNew'],bench:manage()?['新建压测','benchForm']:null,gateway:manage()?['新建路由','routeNew']:null,home:admin()?['纳管节点','node']:null,nodes:admin()?['纳管节点','node']:null,clusters:manage()?['创建集群','cluster']:null,model:manage()?['部署模型','deploy']:null,lab:['新建实例','deploy'],app:['部署应用','deploy'],books:bookId?null:['新建知识库','book'],keys:['创建密钥','key'],bill:['导出账单','export'],org:orgTab==='users'?(S.me.role==='security'?['创建账号','user']:null):orgTab==='depts'?(manage()?['新建部门','dept']:null):admin()&&(!S.dedicated||!S.tenants.length)?['创建租户','tenant']:null};
  const act=actions[page],showScope=S.tenants.length>1&&!['workflow','org','settings','audit','play'].includes(page)&&!bookId;
  app.dataset.section=page;
  const book=bookId?row(S.books,bookId):null;
  $('#heading').innerHTML=`<div class="headingLeft">${bookId?ib('back','backBooks','返回知识库'):''}<h1>${bookId?esc(book.name):pages[page]}</h1>${page==='home'?`<small class="ago">${icon("clock",13)} ${stamp(lastUpdate).slice(11)} 更新</small>`:''}</div>
- <div class="actions">${page==='templates'?btn('自定义部署','quickCustom','model'):page==='repository'?btn('按ID同步','repoDirect','download'):page==='engines'?btn('上传镜像','engineUpload','upload'):page==='external'?btn('AI网关','cloudGateway','gateway'):page==='gateway'?(manage()?btn('外部模型','go','external','','external'):'')+btn('接入指南','routeGuide','guide'):page==='model'?(manage()?btn('推理模板','go','engines','','templates')+btn('模型仓库','go','repository','','repository')+btn('推理引擎','go','engines','','engines'):'')+btn('试验场','go','play','','play'):page==='nodes'?btn('算力拓扑','go','topology','','topology'):page==='play'?btn('新建会话','freshPlay','plus')+playTenant():''}${showScope?`<select id="scope" aria-label="租户">${options([['','全部租户'],...pairs(S.tenants)],scope)}</select>`:''}${ib('refresh','refresh','刷新数据')}${act?btn(act[0],act[1],page==='bill'?'download':'plus','primary'):''}</div>`;
+ <div class="actions">${pageShortcuts()}${showScope?`<select id="scope" aria-label="租户">${options([['','全部租户'],...pairs(S.tenants)],scope)}</select>`:''}${ib('refresh','refresh','刷新数据')}${act?btn(act[0],act[1],page==='bill'?'download':'plus','primary'):''}</div>`;
+ if(workspace.loading())return;
+ app.dataset.loaded=page;
+ $('#content').removeAttribute('aria-busy');
  $('#content').innerHTML=({home:hubOverview,templates:templatePage,repository:repositoryPage,engines:enginesPage,external:externalPage,bench:benchPage,gateway:gatewayPage,topology:topologyPage,play:playPage,nodes:nodePage,clusters:clusterPage,model:jobsPage,lab:jobsPage,app:appPage,books:booksPage,agents:agentStudio.page,...appCenter.pages,bill:billPage,org:orgPage,audit:auditPage,keys:keysPage,settings:settingsPage})[page]();
  if(page==='topology'&&mapType==='fleet')fleet3D.mount();
  if(page==='agents')agentStudio.mount();
@@ -210,7 +243,7 @@ function donut(nodes,cards){
 }
 const statNum=(v,u='')=>v==null?'—':fmt(v)+u;
 const rankOn=(j,n)=>j.ranks?j.ranks.find(r=>r.node===n.id):j.node===n.id?j:null;
-const used=n=>sum(S.jobs.filter(j=>rankOn(j,n)&&j.status!=='stopped'),j=>j.plan?.cards||j.gpu);
+const used=n=>n.allocated??sum(S.jobs.filter(j=>rankOn(j,n)&&j.status!=='stopped'),j=>j.plan?.cards||j.gpu);
 function bar(value,total=100){
  const ratio=total?Math.round(value/total*100):0;
  return `<div class="progress"><div><i style="width:${Math.min(100,ratio)}%;background:${ratio>89?'#f69e3e':'#00a48f'}"></i></div>${gpuQty(value)} / ${total}</div>`;
@@ -231,19 +264,25 @@ function clusterPage(){
  return panel('',tools('搜索集群名称',['MaaS','GPU'])+clusterTable(scoped(S.clusters).filter(c=>match(c.name)&&(!facet||c.type===facet))));
 }
 function nodePage(){
- const list=scoped(S.nodes).filter(n=>(!facet||n.kind===facet)&&match(n.name,n.host,n.model));
- return panel('',tools('搜索节点名称、地址、卡型',['Docker','工作站','Kubernetes'])+nodeTable(list));
+ const list=workspace.current()?.rows??scoped(S.nodes).filter(n=>(!facet||n.kind===facet)&&match(n.name,n.host,n.model,row(S.clusters,n.cluster).name));
+ return workspace.list(list,workspace.nodeState,tools('搜索节点、地址、卡型或集群',['Docker','工作站','Kubernetes']),nodeTable,
+  '<div class="listEmpty">当前范围暂无节点'+(admin()?btn('纳管节点','node','plus'):'请联系系统管理员接入节点')+'</div>');
 }
 function nodeTable(rows){
  return table(['节点名称 / 地址','接入方式','所属集群','加速卡型号','已分配 / 总量','利用率','状态','操作'],rows.map(n=>[
  link(esc(n.name),'nodeInfo',n.id,'strong')+'<small class="sub">'+esc(n.host)+'</small>',esc(n.kind)+(n.local?tag(n.runtime?'本机':'本机只读'):n.kind==='Kubernetes'?tag('只读'):''),
- modelName(n.cluster),esc(n.model),n.kind==='Kubernetes'?'— / '+n.count:gpuQty(used(n))+' / '+n.count,n.online?statNum(n.util,'%'):'—',
- status(!n.seen&&!n.sim?'wait':!n.online?'offline':n.drain?'paused':'online'),link('详情','nodeInfo',n.id)+(admin()&&n.kind!=='Kubernetes'?link(n.drain?'恢复调度':'暂停调度','drain',n.id):'')]),'未找到节点');
+ modelName(n.cluster),esc(n.model),n.kind==='Kubernetes'?'— / '+n.count:workspace.meter(used(n),n.count),n.online?workspace.meter(n.util,100,'%'):'—',
+ status(workspace.nodeState(n)),link('详情','nodeInfo',n.id)+(admin()&&n.kind!=='Kubernetes'?workspace.more(n.name+'的更多操作',link(n.drain?'恢复调度':'暂停调度','drain',n.id)):'')]),'未找到节点');
 }
 const canControl=j=>manage()||S.me.id===j.owner;
-function jobActions(j){
- return link('详情','jobInfo',j.id)+(active(j)&&(j.kind==='model'||canControl(j))?link(({model:'试验场',lab:'进入JupyterLab',app:'访问'})[j.kind],j.kind==='model'?'tryJob':'open',j.id):'')+
- (canControl(j)?(j.status==='stopped'?link('启动','start',j.id)+link('删除','deleteJob',j.id,'red'):j.status==='stopping'?'':link('停止','stop',j.id)):'');
+function jobActions(j,detailView=false){
+ const details=link('详情','jobInfo',j.id);
+ const launch=active(j)&&(j.kind==='model'||canControl(j))?link(({model:'试验场',lab:'进入JupyterLab',app:'访问'})[j.kind],j.kind==='model'?'tryJob':'open',j.id):'';
+ const route=manage()&&j.kind==='model'&&active(j)&&(!j.task||j.task==='chat')?link('创建路由','localRoute',j.id):'';
+ const start=canControl(j)&&j.status==='stopped'?link('启动','start',j.id):'';
+ const operations=!canControl(j)||j.status==='stopping'?'':j.status==='stopped'?link('删除','deleteJob',j.id,'red'):link('停止','stop',j.id,'red');
+ if(detailView)return launch+start+route+operations;
+ return (launch||start||details)+workspace.more(j.name+'的更多操作',((launch||start)?details:'')+route+operations);
 }
 function appPage(){
  const templates=[['Nginx','nginx:alpine','静态网站与反向代理',80,'app'],['Apache HTTP Server','httpd:alpine','轻量Web服务器',80,'node'],['Whoami','traefik/whoami:latest','查看请求头与网络信息',80,'pulse']];
@@ -253,18 +292,25 @@ function appPage(){
 }
 function jobsPage(){
  const kind=page,model=kind==='model';
- const list=scoped(S.jobs).filter(j=>j.kind===page&&match(j.name,j.model,j.image,j.engineName)&&(!facet||j.cluster===facet));
+ const data=workspace.current(),summary=data?.stats;
+ const all=data?[]:scoped(S.jobs).filter(j=>j.kind===kind);
+ const list=data?.rows??all.filter(j=>match(j.name,j.model,j.image,j.engineName,row(S.nodes,j.node).name)&&(!facet||j.cluster===facet));
  const clusters=scoped(S.clusters).filter(x=>x.type===(model?'MaaS':'GPU'));
- const running=list.filter(active),held=list.filter(j=>j.status!=='stopped');
- const calls=scoped(S.ledger).filter(l=>list.some(j=>j.id===l.job)&&stamp(l.time).slice(0,10)===nowDay());
- const stats=model?[['在线服务',running.length+' / '+list.length],['已分配GPU',gpuQty(sum(held,j=>j.gpu))+'张'],['今日调用',fmt(sum(calls,l=>l.requests))+'次'],['今日费用','¥'+cash(sum(calls,l=>l.amount),4)]]:
- [['运行实例',running.length+' / '+list.length],['已分配GPU',gpuQty(sum(held,j=>j.gpu))+'张'],['已分配CPU',sum(held,j=>j.cpu)+'核'],['已分配内存',fmt(sum(held,j=>j.ram))+'GB']];
- const strip=page==='app'?'':`<div class="sumrow panel">${stats.map(([name,v])=>'<div>'+name+'<b>'+v+'</b></div>').join('')}</div>`;
- return strip+panel('',`<div class="filters">${tools(model?'搜索服务、模型或引擎':'搜索名称、镜像')}<select id="facet" aria-label="集群">${options([['','全部集群'],...pairs(clusters)],facet)}</select></div>`+
- table([model?'服务 / 模型':'名称 / 镜像',...(model?['类型 / 引擎']:[]),'所属集群','工作节点','GPU / CPU / 内存',...(model?['计费单价']:[]),'状态','操作'],list.map(j=>[
+ const running=all.filter(active),held=all.filter(j=>j.status!=='stopped');
+ const ids=new Set(all.map(j=>j.id)),today=nowDay();
+ const calls=scoped(S.ledger).filter(l=>ids.has(l.job)&&stamp(l.time).slice(0,10)===today);
+ const stats=[
+  [model?'在线服务':'运行实例',summary?.running??running.length,'/ '+(summary?.total??all.length),model?'model':'lab'],
+  ['已分配GPU',gpuQty(summary?.gpu??sum(held,j=>j.gpu)),'张','node'],
+  ...(model?[['今日调用',fmt(summary?.requests??sum(calls,l=>l.requests)),'次','pulse'],['今日费用','¥'+cash(summary?.amount??sum(calls,l=>l.amount),4),'','bill']]:
+   [['已分配CPU',summary?.cpu??sum(held,j=>j.cpu),'核','cluster'],['已分配内存',fmt(summary?.ram??sum(held,j=>j.ram)),'GB','db']])
+ ];
+ const strip=page==='app'?'':'<div class="sumrow jobStats panel">'+stats.map(([name,v,unit,ico])=>'<div><span>'+icon(ico,15)+name+'</span><b>'+v+'<small>'+unit+'</small></b></div>').join('')+'</div>';
+ const filters=tools(model?'搜索服务、模型、引擎或节点':'搜索名称、镜像或节点')+'<select id="facet" aria-label="集群">'+options([['','全部集群'],...pairs(clusters)],facet)+'</select>';
+ return strip+workspace.list(list,workspace.jobState,filters,rows=>table([model?'服务 / 模型':'名称 / 镜像',...(model?['类型 / 引擎']:[]),'集群 / 节点','GPU / CPU / 内存',...(model?['计费单价']:[]),'状态','操作'],rows.map(j=>[
  link(esc(j.name),'jobInfo',j.id,'strong')+`<small class="sub" title="${esc(j.model||j.image)}">${esc(j.model||j.image)}</small>`,
- ...(model?[tag(kinds[j.task||'chat'].name,'blue')+'<small class="sub" title="'+esc(j.image)+'">'+esc(j.engineName||(j.pd?'SGLang':'系统预设'))+'</small>']:[]),modelName(j.cluster),esc(row(S.nodes,j.node).name)+(j.ranks?.length>1?'<small class="sub">跨机 · '+j.ranks.length+'节点</small>':''),gpuText(j)+' / '+j.cpu*(j.ranks?.length||1)+'核 / '+j.ram*(j.ranks?.length||1)+'GB',...(model?[priceText(j)]:[]),
- status(j.status==='running'&&!onlineNode(j.node)?'offline':j.status),jobActions(j)]),'暂无匹配的'+pages[page]));
+ ...(model?[tag(kinds[j.task||'chat'].name,'blue')+'<small class="sub" title="'+esc(j.image)+'">'+esc(j.engineName||(j.pd?'SGLang':'系统预设'))+'</small>']:[]),modelName(j.cluster)+'<small class="sub">'+esc(j.host||row(S.nodes,j.node).name||'待分配')+(j.ranks?.length>1?' · 跨机 '+j.ranks.length+'节点':'')+'</small>',gpuText(j)+' / '+j.cpu*(j.ranks?.length||1)+'核 / '+j.ram*(j.ranks?.length||1)+'GB',...(model?[priceText(j)]:[]),
+ status(workspace.jobState(j)),jobActions(j)])), '<div class="listEmpty">当前范围暂无'+pages[page]+(model&&!manage()?'，请联系租户管理员':btn(model?'部署模型':kind==='lab'?'新建实例':'部署应用','deploy','plus'))+'</div>');
 }
 function booksPage(){
  if(bookId){
@@ -278,14 +324,14 @@ function booksPage(){
  return `<div class="tiles">${scoped(S.books).map(b=>`<button class="tile panel" data-do="bookInfo" data-id="${b.id}"><em class="sym">${icon('book',22)}</em><h2>${esc(b.name)}</h2><p>${esc(b.desc||'暂无描述')}</p><div>${tenantName(b.tenant)} · ${S.docs.filter(d=>d.book===b.id).length}份文档 ${icon('arrow',16)}</div></button>`).join('')||panel('',blank('创建知识库后即可导入文档'))}</div>`;
 }
 function billPage(){
- const rows=scoped(S.ledger);
- const models=[...new Map(rows.map(l=>[l.job,l.model]))];
+ const data=workspace.current(),rows=data?.chart??scoped(S.ledger);
+ const models=data?.models??[...new Map(rows.map(l=>[l.job,l.model]))];
  const list=rows.filter(x=>(!billFilter.from||stamp(x.time).slice(0,10)>=billFilter.from)&&(!billFilter.to||stamp(x.time).slice(0,10)<=billFilter.to)&&(!billFilter.job||x.job===billFilter.job));
- const max=Math.max(1,Math.ceil(list.length/15));pageIndex=Math.min(pageIndex,max);
+ const total=data?.count??list.length,max=Math.max(1,Math.ceil(total/15));pageIndex=Math.min(pageIndex,max);
  const totals=[['费用合计','¥'+cash(sum(list,x=>x.amount),4)],['请求次数',fmt(sum(list,x=>x.requests))],['输入词元',fmt(sum(list,x=>x.input))],['输出词元',fmt(sum(list,x=>x.output))]];
  return `<div class="sumrow panel">${totals.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')}</div>`+panel('',`<div class="filters billing"><select data-bound="job" aria-label="模型">${options([['','全部模型'],...models],billFilter.job)}</select><input aria-label="开始日期" data-bound="from" type="date" value="${billFilter.from||''}"> 至 <input aria-label="结束日期" data-bound="to" type="date" value="${billFilter.to||''}">${link('重置','resetBill')}${btn('今日','dateSpan','','','1')}${btn('近7天','dateSpan','','','7')}${btn('近30天','dateSpan','','','30')}<span class="hint">北京时间 · 人民币</span></div>`)+billCharts(list)+panel('计量明细',
- table(['计量时间','租户','模型服务 / 网关','调用次数','输入词元','输出词元','费用（元）','来源'],list.slice((pageIndex-1)*15,pageIndex*15).map(l=>[stamp(l.time),tenantName(l.tenant),esc(l.model)+(l.provider?'<small class="sub">'+esc(cloudLabel(l.provider))+' · '+esc(l.upstream)+'</small>':'')+(l.route?'<small class="sub">'+esc(l.route)+'</small>':''),fmt(l.requests),fmt(l.input),fmt(l.output),link(cash(l.amount,8),'billInfo',l.id),esc(l.source)]))+
- `<div class="pager">共${list.length}条 ${btn('上一页','prev','','','',pageIndex<=1?'disabled':'')} ${pageIndex} / ${max} ${btn('下一页','next','','','',pageIndex>=max?'disabled':'')}</div>`);
+ table(['计量时间','租户','模型服务 / 网关','调用次数','输入词元','输出词元','费用（元）','来源'],(data?.rows??list.slice((pageIndex-1)*15,pageIndex*15)).map(l=>[stamp(l.time),tenantName(l.tenant),esc(l.model)+(l.provider?'<small class="sub">'+esc(cloudLabel(l.provider))+' · '+esc(l.upstream)+'</small>':'')+(l.route?'<small class="sub">'+esc(l.route)+'</small>':''),fmt(l.requests),fmt(l.input),fmt(l.output),link(cash(l.amount,8),'billInfo',l.id),esc(l.source)]))+
+ `<div class="pager">共${total}条 ${btn('上一页','prev','','','',pageIndex<=1?'disabled':'')} ${pageIndex} / ${max} ${btn('下一页','next','','','',pageIndex>=max?'disabled':'')}</div>`);
 }
 function keysPage(){
  return panel('访问密钥',`<p class="explain">OpenAI兼容地址　<code>${esc(location.origin)}/v1</code>　${link('查看调用示例','example')}</p>`+
@@ -294,7 +340,7 @@ function keysPage(){
 function orgPage(){
  const security=S.me.role==='security';
  const tabs=[['tenants','租户管理'],['depts','部门管理'],...(security||admin()?[['users','用户管理']]:[])];
- const actions=(kind,id,extra='')=>'<div class="orgActions">'+link('编辑','edit'+kind,id)+extra+link('删除','delete'+kind,id,'red')+'</div>';
+ const actions=(kind,id,extra='')=>'<div class="orgActions">'+link('编辑','edit'+kind,id)+extra+(S.dedicated&&kind==='Tenant'?'':link('删除','delete'+kind,id,'red'))+'</div>';
  const tenantOf=x=>row(S.tenants,x.tenant).name;
  const memberCount=(field,id)=>S.users.filter(x=>x[field]===id).length;
  const showMembers=admin()||security;
@@ -355,7 +401,7 @@ function auditPage(){
 }
 const detail=items=>`<dl>${items.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 function settingsPage(){
- return providerPanel()+`<div class="bookgrid">${panel('运行环境',detail([['版本','UniGPU-Hub v'+esc(info.version)],['运行模式',S.demo?'本机演示 · 模拟工作负载':'实际接入 · Agent上报'],['管理端',esc(location.origin)],['部署方式','管理端与Agent可同机或分离运行'],['企业单点登录',S.demo?'模拟认证配置':S.sso?'已启用可信身份代理':'未配置'],['计费口径','对话和向量化按词元计费，图片、视频和重排按次计费'],['接入文档',link('查看使用指南','help')]]))}
+ return providerPanel()+`<div class="bookgrid">${panel('运行环境',detail([['版本','UniGPU-Hub v'+esc(info.version)],['运行模式',S.demo?'本机演示 · 模拟工作负载':'实际接入 · Agent上报'],['管理端',esc(location.origin)],['管理面',S.ha?'主备模式 · 当前为活动进程':'单进程'],['租户模式',S.dedicated?'独立隔离域':'共享管理端'],['部署方式','管理端与Agent可同机或分离运行'],['企业单点登录',S.demo?'模拟认证配置':S.sso?'已启用可信身份代理':'未配置'],['计费口径','对话和向量化按词元计费，图片、视频和重排按次计费'],['接入文档',link('查看使用指南','help')]]))}
  ${panel('账户与权限',detail([['当前账号',esc(S.me.account)],['身份',esc(S.roles[S.me.role])],['租户',tenantName(S.me.tenant)],['系统管理员','管理资源、租户、部门和租户成员'],['安全管理员','创建和启停账号、分配角色、管理平台账号和单点登录'],['审计管理员','查阅操作日志，无资源变更权限'],['账户操作',(S.me.sso?'':link('修改密码','password'))+link('退出登录','logout','', 'red')]]))}</div>`;
 }
 const input=(label,name,val='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(val)}" required ${extra}></label>`;
@@ -375,20 +421,21 @@ function pop(title,content,submit,confirm='确定',wide=false){
  const f=$('#form');
  f.onsubmit=async e=>{
   e.preventDefault();if(!submit)return;
-  const el=f.querySelector('[type="submit"]');el.disabled=true;
+  const el=f.querySelector('[type="submit"]');if(el.disabled||f.dataset.sending)return;
+  f.dataset.sending='1';el.disabled=true;
   try{await submit(Object.fromEntries(new FormData(f)),f)}
   catch(err){
    const error=f.querySelector('.error');error.textContent=err.message;
    if(modal.open&&f.isConnected)error.scrollIntoView({block:'nearest'});
   }
-  finally{el.disabled=false}
+  finally{delete f.dataset.sending;el.disabled=false}
  };
  return f;
 }
 function secretBox(action,r){
  const isKey=action==='key';
  const node=row(S.nodes,r.id);
- const vars={UNIGPU_SERVER:location.origin,UNIGPU_NODE:r.id,UNIGPU_SECRET:r.secret,UNIGPU_KIND:node.kind};
+ const vars={UNIGPU_SERVER:location.origin,UNIGPU_NODE:r.id,UNIGPU_SECRET:r.secret,UNIGPU_KIND:node.kind,...(S.dedicated?{UNIGPU_WORKER_TENANT:node.tenant}:{})};
  const shell=Object.entries(vars).map(([k,v])=>k+"='"+v+"'").join(' ')+' bash start.sh --agent';
  const powershell=Object.entries(vars).map(([k,v])=>"$env:"+k+"='"+v+"'").join('\n')+'\n.\\start.cmd --agent';
  const env='# Linux\n'+shell+'\n\n# Windows PowerShell\n'+powershell;
@@ -398,12 +445,13 @@ async function change(action,values={}){
  const r=await api('action',{...values,action});
  if(action==='password'){modal.close();await logout();return}
  if(action==='deleteBook')bookId='';
+ if(action==='deploy'||action==='node'){keyword=facet='';workspace.reset()}
  taskGuide.submitted(action,values,r);
  if(S.demo&&['user','toggleUser','editUser','deleteUser'].includes(action))info=await api('info');
  modal.close();await reload();
  if(r.secret)secretBox(action,r);else toast('操作成功');
 }
-function basic(action,id=''){
+function basic(action,id='',route=null){
  const t=row(S.tenants,id),j=row(S.jobs,id);
  const forms={
   tenant:['新建租户',input('租户名称','name')+integer('GPU配额（张）','quota',32)],
@@ -412,7 +460,7 @@ function basic(action,id=''){
   price:['修改计费单价',pricing(j.task||'chat',j)+note('新单价只对之后发起的调用生效。')],
   password:['修改密码',input('新密码（至少12位）','pw','','password','minlength="12" maxlength="128" autocomplete="new-password"')+note('修改成功后需重新登录。')],
   book:['新建知识库',tenantField()+input('知识库名称','name')+'<label>描述<textarea name="desc" maxlength="180"></textarea></label>'],
-  key:['创建API密钥',tenantField()+input('密钥名称','name')+pick('模型授权','access',[['limited','指定模型（推荐）'],['all','全部模型（含后续新增）']])+'<div id="keyScope"></div>'+note('已启用网关的租户通过虚拟模型名访问对话服务。密钥仅在创建时显示。')],
+  key:['创建API密钥',tenantField(route?.tenant)+input('密钥名称','name',route?(route.name.slice(0,54)+'-key'):'')+pick('模型授权','access',[['limited','指定模型（推荐）'],['all','全部模型（含后续新增）']])+'<div id="keyScope"></div>'+note('已启用网关的租户通过虚拟模型名访问对话服务。密钥仅在创建时显示。')],
   doc:['添加文档','<label>读取本地文件（可选）<input type="file" accept=".txt,.md" id="upload"></label>'+input('文档名称','name')+'<label>文档正文<textarea name="content" rows="8" required maxlength="240000" placeholder="粘贴文本，或从本地读取UTF-8格式的TXT、Markdown文件"></textarea></label>']
  };
  const [title,fields]=forms[action];
@@ -425,7 +473,7 @@ function basic(action,id=''){
     const list=(routed?S.routes.filter(r=>r.enabled):S.jobs.filter(j=>j.kind==='model'&&(!j.task||j.task==='chat'))).filter(x=>x.tenant===t);
     $('#keyScope').innerHTML=f.elements.access.value==='all'?note('当前租户后续新增的模型也将可用。'):
      note(routed?'选择允许访问的虚拟路由。删除路由后授权失效。':'选择允许访问的服务。启用网关后须重新签发路由密钥。')+
-     (list.map(x=>'<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" value="'+esc(x.id)+'">'+esc(x.name)+'</label>').join('')||note('没有可授权的模型，请先部署服务或启用路由。'));
+     (list.map(x=>'<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" value="'+esc(x.id)+'" '+(routed&&route?.id===x.id?'checked':'')+'>'+esc(x.name)+'</label>').join('')||note('没有可授权的模型，请先部署服务或启用路由。'));
    };
    f.elements.tenant.onchange=f.elements.access.onchange=drawGrants;drawGrants();
   }
@@ -461,24 +509,33 @@ function clusterForm(id){
 }
 function deployForm(template=''){
  if(page==='model')return modelForm();
- const model=page==='model',lab=page==='lab';
- const clusters=scoped(S.clusters).filter(c=>c.type===(model?'MaaS':'GPU'));
- if(!clusters.length)return pop('暂无可用集群',note('请先为当前租户准备'+(model?'MaaS':'GPU算力')+'集群。')+btn('查看集群','go','cluster','primary','clusters'));
- const f=pop(model?'部署模型服务':lab?'新建容器实例':'部署Docker应用',
- input(model?'服务名称（用作API中的model）':lab?'实例名称':'应用名称','name','','text',model?'placeholder="例如 qwen3-8b"':'')+
- (model?input('模型仓库（Hugging Face）','model','Qwen/Qwen3-8B')+note('推理镜像　'+esc(S.modelImage)):
- lab?note('JupyterLab镜像　'+esc(S.labImage)+'<br>工作目录 /home/jovyan/work 使用持久卷。'):
+ const lab=page==='lab';
+ const clusters=scoped(S.clusters).filter(c=>c.type==='GPU');
+ if(!clusters.length)return pop('暂无可用集群',note('请先为当前租户准备GPU算力集群。')+btn('查看集群','go','cluster','primary','clusters'));
+ const f=pop(lab?'新建容器实例':'部署Docker应用',
+ input(lab?'实例名称':'应用名称','name','','text','maxlength="60"')+
+ (lab?note('JupyterLab镜像　'+esc(S.labImage)+'<br>工作目录 /home/jovyan/work 使用持久卷。'):
  (S.demo?input('镜像地址','image','nginx:alpine'):pick('已批准的镜像','image',S.images.map(x=>[x,x])))+integer('容器内HTTP端口','port',80,1,65535))+
- pick('目标集群','cluster',clusters.map(c=>[c.id,c.name+' · '+row(S.tenants,c.tenant).name]))+'<div id="placement"></div>'+
- pair(integer('CPU（核）','cpu',model?8:4,1),integer('内存（GB）','ram',model?32:8,1))+
- (model?priceFields():'')+(S.demo?note('演示模式会模拟分配资源和启停，不会在宿主机上启动容器。'):note('选择单个工作节点部署。请确认节点已配置可信访问地址和镜像白名单。')),
- b=>{if(b.accelerator==='auto')b.accelerator='';priceCents(b);return change('deploy',{...b,kind:page})},'确认部署');
+ placementFields(false)+pick('目标集群','cluster',clusters.map(c=>[c.id,c.name+' · '+row(S.tenants,c.tenant).name]))+'<div id="placement"></div>'+
+ pair(integer('CPU（核）','cpu',4,1),integer('内存（GB）','ram',8,1))+
+ note(S.demo?'此操作仅模拟资源分配，不会启动真实容器。':'请确认工作节点已配置可信访问地址和镜像白名单。'),
+ b=>change('deploy',{...b,accelerator:b.accelerator==='auto'?'':b.accelerator,kind:lab?'lab':'app'}),'确认部署');
  const draw=()=>{
- const nodes=S.nodes.filter(n=>n.cluster===f.elements.cluster.value&&n.online&&!n.drain&&n.kind!=='Kubernetes'&&(S.demo||n.runtime));
- const models=[...new Set(nodes.filter(n=>n.count&&(S.demo||n.nvidia)).map(n=>n.model))];
- $('#placement').innerHTML=pair(pick('加速卡型号','accelerator',[['auto','自动选择'],...models.map(k=>[k,k])]),integer('GPU（张）','gpu',model||lab?1:0,model?1:0,128))+
- `<small class="hint">${nodes.length}个工作节点，单机最多空闲${Math.max(0,...nodes.map(n=>S.demo||n.nvidia?n.count-used(n):0))}张卡</small>`;
+  const nodes=S.nodes.filter(n=>n.cluster===f.elements.cluster.value&&n.online&&!n.drain&&n.kind!=='Kubernetes'&&(S.demo||n.runtime));
+  const models=[...new Set(nodes.filter(n=>n.count&&(S.demo||n.nvidia)).map(n=>n.model))];
+  const gpu=f.elements.gpu?.value??(lab?1:0);
+  $('#placement').innerHTML=pair(pick('加速卡型号','accelerator',[['auto','自动选择'],...models.map(k=>[k,k])],f.elements.accelerator?.value),integer('GPU（张）','gpu',gpu,0,128))+'<div id="placeHint" aria-live="polite"></div>';
+  const checkCapacity=()=>{
+   const type=f.elements.accelerator.value;
+   const pool=nodes.filter(n=>type==='auto'||n.model===type);
+   const free=Math.max(0,...pool.map(n=>S.demo||n.nvidia?n.count-reserved(n):0));
+   const ok=pool.length>0&&+f.elements.gpu.value<=free;
+   $('#placeHint').innerHTML='<div class="capacity '+(ok?'':'unavailable')+'">'+(pool.length?pool.length+' 个可用节点，单机最多可分配 '+free+' 张整卡'+(ok?'':'，请减少卡数或切换集群。'):'没有在线且可调度的节点，请切换集群或检查节点状态。')+'</div>';
+   f.querySelector('[type=submit]').disabled=!ok;
+  };
+  f.elements.gpu.oninput=f.elements.accelerator.onchange=checkCapacity;checkCapacity();
  };
+ const reserved=n=>Array.from({length:n.count},(_,i)=>i).filter(i=>n.cards?.[i]?.mig||reservedAt(n,i).length).length;
  modal.classList.add('deployment');if(template)f.elements.image.value=template;
  f.elements.cluster.onchange=draw;draw();
 }
@@ -508,12 +565,12 @@ function clusterInfo(id){
 }
 function jobInfo(id){
  const j=row(S.jobs,id);
- pop(j.name,detail([['租户',tenantName(j.tenant)],['集群',modelName(j.cluster)],[j.ranks?.length>1?'主节点':'工作节点',esc(row(S.nodes,j.node).name)],['状态',status(j.status)],['容器镜像',esc(j.image)],...deploymentDetails(j),...(j.model?[['模型',esc(j.model)],['类型',kinds[j.task||'chat'].name],['计费单价',priceText(j)]]:[]),['资源',gpuText(j)+' · '+(j.ranks?.length>1?'每机':'')+j.cpu+'核 · '+j.ram+'GB'],[j.ranks?.length>1?'主节点设备编号':'设备编号',j.status!=='stopped'&&j.slots.length?j.slots.join(', '):'—'],['容器端口',j.port],['创建时间',stamp(j.created)]])+
+ pop(j.name,detail([['租户',tenantName(j.tenant)],['集群',modelName(j.cluster)],[j.ranks?.length>1?'主节点':'工作节点',esc(row(S.nodes,j.node).name)],['状态',status(j.status)],['容器镜像',esc(j.image)],['调度策略',j.plan?'指定节点':({pack:'紧凑优先',balanced:'负载均衡',spread:'分散优先'})[j.placement||'pack']],...deploymentDetails(j),...(j.model?[['模型',esc(j.model)],['类型',kinds[j.task||'chat'].name],['计费单价',priceText(j)]]:[]),['资源',gpuText(j)+' · '+(j.ranks?.length>1?'每机':'')+j.cpu+'核 · '+j.ram+'GB'],[j.ranks?.length>1?'主节点设备编号':'设备编号',j.status!=='stopped'&&j.slots.length?j.slots.join(', '):'—'],['容器端口',j.port],['创建时间',stamp(j.created)]])+
  (manage()&&!S.demo&&j.kind==='model'?'<section id="runtimePanel" data-job="'+esc(id)+'">'+runtimeView(j,S.nodes)+'</section>':'')+
- (j.error?note(esc(j.error)):'')+(S.demo?note('模拟工作负载，未启动真实容器。'):'')+'<div class="actions">'+jobActions(j).replace(/^<button[^>]*>详情<\/button>/,'')+(manage()&&j.kind==='model'?link('修改单价','price',id):'')+'</div>');
+ (j.error?note(esc(j.error)):'')+(S.demo?note('模拟工作负载，未启动真实容器。'):'')+'<div class="actions">'+jobActions(j,true)+(manage()&&j.kind==='model'?link('修改单价','price',id):'')+'</div>');
 }
 function billInfo(id){
- const l=row(S.ledger,id);
+ const l=row(workspace.current()?.rows??S.ledger,id);
  if(l.rate!=null)return pop('计量明细',detail([['模型服务',esc(l.model)],['计量时间',stamp(l.time)],['模型类型',kinds[l.task].name],['按次计费',l.requests+'次 × ¥'+(l.rate/100).toFixed(2)],['合计','¥'+cash(l.amount,8)],['来源',esc(l.source)]]));
  pop('计量明细',detail([['流水号',esc(l.id)],...(l.route?[['网关路由',esc(l.route)+' · '+policyText[l.policy]],['请求ID',esc(l.requestId)]]:[]),['计量时间',stamp(l.time)],['模型服务',esc(l.model)],...(l.provider?[['外部服务商',esc(cloudLabel(l.provider))],['上游模型ID',esc(l.upstream)]]:[]),['调用次数',l.requests],['输入费用',fmt(l.input)+' × '+l.ip/100+' ÷ 100万 = ¥'+cash(l.input*l.ip,8)],['输出费用',fmt(l.output)+' × '+l.op/100+' ÷ 100万 = ¥'+cash(l.output*l.op,8)],['合计','¥'+cash(l.amount,8)],['记录来源',esc(l.source)]]));
 }
@@ -534,14 +591,6 @@ document.addEventListener('submit',async e=>{
   if(b.job)await reload(false);
  }catch(err){ans.textContent=err.message}finally{button.disabled=false}
 });
-function globalSearch(){
- pop('搜索资源','<div class="filterfield">'+icon('search',17)+'<input id="find" placeholder="输入节点、集群、应用或知识库名称"></div><div id="matches"></div>');
- const draw=()=>{
-  const q=$('#find').value.trim().toLowerCase();
-  $('#matches').innerHTML=[[S.nodes,'节点','nodeInfo'],[S.clusters,'集群','clusterInfo'],[S.jobs,'负载','jobInfo'],[S.books,'知识库','bookInfo']].flatMap(([list,t,action])=>scoped(list).filter(x=>[x.name,x.model,x.host].join(' ').toLowerCase().includes(q)).map(x=>btn(tag(t)+esc(x.name),action,'','result',x.id))).slice(0,30).join('')||blank('没有匹配的资源');
- };
- $('#find').oninput=draw;$('#find').focus();draw();
-}
 function help(){
  pop('UniGPU-Hub使用指南',`<div class="guide"><h3>1　准备资源</h3><p>系统管理员创建租户和部门，纳管容器节点、GPU工作站或只读Kubernetes集群。安全管理员创建账号并分配角色，审计管理员查看操作日志。</p>
  <h3>2　创建集群</h3><p>选择同一租户下的空闲节点。MaaS集群用于部署模型，GPU算力集群用于启动JupyterLab实例和Docker应用。</p>
@@ -554,6 +603,7 @@ async function logout(){
 }
 const confirmActions={removeNode:'移除节点并撤销接入凭据',deleteCluster:'删除集群并释放已纳管节点',stop:'停止该工作负载并释放算力。容器内部未持久化的文件将丢失',deleteJob:'删除该工作负载记录',deleteDoc:'从知识库移除文档',deleteBook:'删除知识库及其全部文档',revoke:'撤销该密钥，已有调用方将无法继续访问',rotate:'轮换节点凭据，原凭据将立即失效',toggleUser:'更改账号启用状态并使现有会话失效'};
 async function act(a,id){
+ if(S?.shell&&!['prev','next','resetBill','dateSpan','meter','pickModel','billInfo','export','refresh','resourcePrev','resourceNext','clearResource','theme','toggle','logout'].includes(a)&&!(a==='go'&&id!=='jobs'))await ensureFull();
  if(Object.hasOwn(extraActions,a))return extraActions[a](id);
  if(Object.hasOwn(confirmActions,a))return pop('确认操作',note(confirmActions[a]+'，是否继续？'),()=>change(a,{id,book:bookId}),'确认');
  if(['quota','tenant','dept','price','password','book','doc','key'].includes(a))return basic(a,id);
@@ -563,7 +613,7 @@ async function act(a,id){
  case 'retry':return init();
  case 'toggle':document.body.classList.toggle(isMobile()?'mobile':'compact');break;
  case 'close':modal.close();break;
- case 'refresh':if(page==='repository'&&libraryTab==='scope')return searchScope(1);await reload();toast('数据已刷新');break;
+ case 'refresh':if(page==='repository'&&libraryTab==='scope')return searchScope(1);await reload(true,true);toast('数据已刷新');break;
  case 'range':range=+id;renderContent();break;
  case 'node':nodeForm();break;
  case 'nodeInfo':deviceView(id);break;
@@ -573,6 +623,16 @@ async function act(a,id){
  case 'deploy':deployForm();break;
  case 'template':deployForm(id);break;
  case 'jobInfo':jobInfo(id);break;
+ case 'localRoute':{
+  const j=row(S.jobs,id);
+  if(!manage()||j.kind!=='model'||!active(j)||(j.task&&j.task!=='chat'))return toast('请先选择在线的对话服务',true);
+  routeForm('',j);break;
+ }
+ case 'routeKey':{
+  const route=scoped(S.routes).find(r=>r.id===id&&r.enabled);
+  if(!route||!manage())return toast('当前范围内没有可用路由',true);
+  basic('key','',route);break;
+ }
  case 'billInfo':billInfo(id);break;
  case 'user':userForm();break;
  case 'editTenant':return editOrganization('tenants',id);
@@ -589,7 +649,7 @@ async function act(a,id){
   const win=window.open('about:blank','_blank');if(win)win.opener=null;
   try{const r=await api('open',{id});if(win)win.location.replace(r.url);else location.assign(r.url)}catch(e){win?.close();throw e}break;
  }
- case 'search':globalSearch();break;
+ case 'search':workspace.search();break;
  case 'profile':pop(S.me.name,detail([['账号',esc(S.me.account)],['角色',esc(S.roles[S.me.role])],['所属租户',tenantName(S.me.tenant)]])+
  (S.demo?'<h3>切换演示账号</h3>'+info.accounts.filter(x=>x.account!==S.me.account).map(x=>btn(esc(x.name)+' · '+esc(S.roles[x.role]),'switch','','result',x.account)).join(''):'')+
  '<div class="actions">'+btn('账户设置','go','settings','','settings')+btn('退出登录','logout','log','red')+'</div>');break;
@@ -615,17 +675,17 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.id==='scope'&&agentStudio.switchScope(t))return;
- if(t.id==='scope'){scope=t.value;if(scope&&scope!==studio?.tenant)resetLab(studio?.type);topCluster='';pageIndex=1;facet='';billFilter={};render()}
+ if(t.id==='scope'){workspace.reset();scope=t.value;if(scope&&scope!==studio?.tenant)resetLab(studio?.type);topCluster='';pageIndex=1;facet='';billFilter={};render()}
  if(t.id==='facet'){pageIndex=1;facet=t.value;renderContent()}
  if(t.dataset.bound){billFilter[t.dataset.bound]=t.value;pageIndex=1;renderContent()}
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='filter'&&!e.isComposing){
-  keyword=e.target.value;clearTimeout(delay);
-  delay=setTimeout(()=>{if(!$('#filter'))return;const cursor=$('#filter').selectionStart;renderContent();$('#filter').focus();$('#filter').setSelectionRange(cursor,cursor)},180);
+  keyword=e.target.value;pageIndex=1;clearTimeout(delay);
+  delay=setTimeout(()=>{if(!$('#filter'))return;const cursor=$('#filter').selectionStart;renderContent();$('#filter')?.focus();$('#filter')?.setSelectionRange(cursor,cursor)},180);
  }
 });
-document.addEventListener('keydown',e=>{if(S&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();globalSearch()}});
+document.addEventListener('keydown',e=>{if(S&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();workspace.closeMenu();if(S.shell)act('search').catch(e=>toast(e.message,true));else workspace.search()}});
 // Only dismiss on a complete backdrop click, not when dragging out of a field.
 let onBackdrop=false;
 const outsideDrawer=e=>e.target===modal&&e.clientX<modal.getBoundingClientRect().left;
@@ -634,7 +694,7 @@ modal.addEventListener('click',e=>{
  if(onBackdrop&&outsideDrawer(e))modal.close();
  onBackdrop=false;
 });
-setInterval(async()=>{if(S&&!S.demo&&!document.hidden&&!modal.open&&!keyword&&['home','nodes','clusters','topology','model','engines','app','lab','gateway'].includes(page)&&!refreshing){
- refreshing=true;try{await reload()}catch{}finally{refreshing=false}
+setInterval(async()=>{if(S&&!S.demo&&!document.hidden&&!modal.open&&!keyword&&['home','nodes','clusters','topology','model','engines','app','lab','gateway'].includes(page)&&!refreshing&&!workspace.busy()&&!$('#filter:focus, #content select:focus, #content input:focus')){
+ refreshing=true;try{await reload(true,true)}catch{}finally{refreshing=false}
 }},20000);
 init();

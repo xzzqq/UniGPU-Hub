@@ -33,7 +33,7 @@ function enginesPage(){
    esc(n.name)+'<small class="sub">'+modelName(n.cluster)+' · '+esc(n.model)+'</small>',
    engineState(e)+(e.status==='failed'?'<small class="sub">'+link('查看原因','engineInfo',e.id)+'</small>':''),
    (availableEngine(e)?link('部署模型','engineDeploy',e.id):['approval','failed'].includes(e.status)?link('重试','engineRetry',e.id):'')+
-     (e.status==='ready'?link(e.enabled?'停用':'启用','engineToggle',e.id):'')+link('详情','engineInfo',e.id)
+     (e.status==='ready'&&e.enabled?workspace.more(e.name+'的更多操作',link('详情','engineInfo',e.id)+link('停用','engineToggle',e.id,'red')):(e.status==='ready'?link('启用','engineToggle',e.id):'')+link('详情','engineInfo',e.id))
   ];
  });
  return '<div class="engineTiles">'+tiles+'</div>'+
