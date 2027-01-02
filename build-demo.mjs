@@ -148,22 +148,16 @@ const adapted=client
  .replace('OpenAI兼容地址','服务端版本调用示例')
  .replace('初始密码（至少12位）','演示占位密码（任意12位，不会保存）')
  .replaceAll('演示环境</button>','离线演示</button>');
+// Follow the same stylesheet and script order as the hosted console.
+const scripts=[];
 const result=read('public/index.html')
  .replace('<title>UniGPU-Hub','<title>UniGPU-Hub v'+version)
- .replace('<link rel="stylesheet" href="/workflow.css">',()=>'<style>'+read('public/workflow.css')+'</style>')
- .replace('<link rel="stylesheet" href="/center.css">',()=>'<style>'+read('public/center.css')+'</style>')
- .replace('<link rel="stylesheet" href="/agents.css">',()=>'<style>'+read('public/agents.css')+'</style>')
- .replace('<link rel="stylesheet" href="/guide.css">',()=>'<style>'+read('public/guide.css')+'</style>')
- .replace('<link rel="stylesheet" href="/topology.css">',()=>'<style>'+read('public/topology.css')+'</style>')
- .replace('<link rel="stylesheet" href="/templates.css">',()=>'<style>'+read('public/templates.css')+'</style>')
- .replace('<link rel="stylesheet" href="/repository.css">',()=>'<style>'+read('public/repository.css')+'</style>')
- .replace('<link rel="stylesheet" href="/engines.css">',()=>'<style>'+read('public/engines.css')+'</style>')
- .replace('<link rel="stylesheet" href="/cloud.css">',()=>'<style>'+read('public/cloud.css')+'</style>')
- .replace('<link rel="stylesheet" href="/nova.css">',()=>'<style>'+read('public/nova.css')+'</style>')
- .replace('<link rel="stylesheet" href="/console.css">',()=>'<style>'+read('public/console.css')+'</style>')
- .replace('<link rel="stylesheet" href="/style.css">',()=>'<style>'+read('public/style.css')+'</style>')
- .replace(/<script .+<\/script>\n/,'')
- .replace('</body>',()=>'<script>\n'+read('public/icons.js')+'\n'+read('public/v2.js')+'\n'+read('public/console.js')+'\n'+read('public/nova.js')+'\n'+read('public/cloud.js')+'\n'+read('public/engines.js')+'\n'+read('public/repository.js')+'\n'+read('public/recipe.js')+'\n'+read('public/templates.js')+'\n'+read('public/topology.js')+'\n'+read('public/guide.js')+'\n'+read('public/workflow.js')+'\n'+read('public/agents.js')+'\n'+read('public/center.js')+'\n'+offline+adapted+'\n</script></body>')
+ .replace(/<link rel="stylesheet" href="\/([\w-]+\.css)">/g,(_,file)=>'<style>'+read('public/'+file)+'</style>')
+ .replace(/<script src="\/([\w-]+\.js)" defer><\/script>/g,(_,file)=>{
+  scripts.push(file==='app.js'?offline+adapted:read('public/'+file));
+  return '';
+ })
+ .replace('</body>',()=>'<script>\n'+scripts.join('\n')+'\n</script></body>')
  .replaceAll('/logo.svg',icon);
 if(result.includes('fetch(')||!result.includes('offlineEngine.download'))throw Error('离线构建检查失败');
 export const demoHTML=result;

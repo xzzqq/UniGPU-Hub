@@ -174,11 +174,18 @@ function container(j){
   return 'aaos-'+j.id;
 }
 export function dockerArgs(j,env=process.env,modelDir,fabric=discoverFabric(env)){
+  if(env.UNIGPU_WORKER_TENANT&&j.tenant!==env.UNIGPU_WORKER_TENANT)throw Error('任务不属于当前工作节点绑定的租户');
   const name=container(j),bind=env.UNIGPU_BIND||'127.0.0.1';
   const allowed=(env.UNIGPU_ALLOWED_IMAGES||'vllm/vllm-openai:latest,quay.io/jupyter/pytorch-notebook:latest,nginx:alpine').split(',').map(v=>v.trim());
   const image=j.engineId?pinnedRunImage(j,env):j.image;
   if((!j.engineId&&!allowed.includes(j.image))||!/^[a-zA-Z0-9][\w./:@-]*$/.test(j.image)||!net.isIPv4(bind))throw Error('工作端未批准此镜像或绑定地址无效');
   const args=['run','-d','--name',name,'--label','aaos.managed='+j.id,'--security-opt=no-new-privileges','--pids-limit','2048','--cpus',String(j.cpu),'--memory',j.ram+'g'];
+  if(env.UNIGPU_WORKER_NETWORK){
+    const network=env.UNIGPU_WORKER_NETWORK;
+    if(!env.UNIGPU_WORKER_TENANT||!/^unigpu-[a-z0-9_-]{1,63}$/.test(network)||j.plan?.machines>1)
+      throw Error('专用网络需绑定租户且使用unigpu-前缀，不支持跨机主机网络');
+    args.push('--network',network);
+  }
   if(!(j.plan?.machines>1))args.push('-p',bind+'::'+j.port);
   if(j.repositoryId){
     if(j.kind!=='model'||!/^[0-9a-f]{16}$/.test(j.repositoryId)||!modelDir||!isAbsolute(modelDir)||basename(modelDir)!==j.repositoryId||/[,"\r\n]/.test(modelDir))throw Error('模型目录无效，请检查工作端存储路径');
@@ -357,8 +364,10 @@ export async function runAgent(){
     try{
       const info=await inventory();
       const r=await fetch(new URL('/worker/sync',server),{redirect:'error',method:'POST',headers:{authorization:'Bearer '+UNIGPU_SECRET,'Content-Type':'application/json'},
-        body:JSON.stringify({id:UNIGPU_NODE,kind:UNIGPU_KIND,info,engineReports:queue.reports(),reports:[...reports].map(([id,row])=>({id,...row}))}),signal:AbortSignal.timeout(15000)});
+        body:JSON.stringify({id:UNIGPU_NODE,kind:UNIGPU_KIND,tenant:process.env.UNIGPU_WORKER_TENANT,info,engineReports:queue.reports(),reports:[...reports].map(([id,row])=>({id,...row}))}),signal:AbortSignal.timeout(15000)});
       const data=await r.json();if(!r.ok)throw Error(data.error);
+      const pinned=process.env.UNIGPU_WORKER_TENANT;
+      if(pinned&&(data.tenant!==pinned||[...data.engines,...data.jobs].some(x=>x.tenant!==pinned)))throw Error('控制面下发的任务与工作节点租户不匹配');
       if(info.runtime)queue.sync(data.engines);
       reconcileJobs(data,{server,node:UNIGPU_NODE,secret:UNIGPU_SECRET,cache:resolve(process.env.UNIGPU_MODEL_CACHE||os.homedir()+'/.unigpu/models')});
     }catch(e){console.error('同步失败',e.message.slice(0,150))}
