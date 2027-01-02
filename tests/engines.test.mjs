@@ -200,7 +200,8 @@ test('offline build loads the actual catalog, renders three engines and simulate
 test('deployment form switches engine, validates PD and filters choices for Ascend and pooling tasks',async()=>{
  const js=html.split('<script>')[1].split('</script>')[0].trim().replace(/init\(\);$/,'');
  const noop=()=>{},fields={},parts={};
- for(const [name,value] of Object.entries({task:'chat',cluster:'c0',arch:'normal',repositoryId:'',engineId:'',mode:'full',accelerator:'auto',gpu:'1',cpu:'4',ram:'32',shm:'2',prefill:'1',decode:'1',model:''}))fields[name]={value};
+ for(const [name,value] of Object.entries({placement:'pack',replicas:'1',distinct:'no',task:'chat',cluster:'c0',arch:'normal',repositoryId:'',engineId:'',mode:'full',accelerator:'auto',gpu:'1',cpu:'4',ram:'32',shm:'2',prefill:'1',decode:'1',model:''}))fields[name]={value};
+ fields.placement.selectedOptions=[{text:'紧凑优先'}];
  Object.defineProperty(fields.engineId,'innerHTML',{set(markup){
    this.options=markup;
    const choices=[...markup.matchAll(/<option value="([^"]*)" (selected)?>/g)];
